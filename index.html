@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.11.30-94e6020 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.11.30-dfb56be é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.11.30-94e6020
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.11.30-dfb56be
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -2080,6 +2080,13 @@ function asoVigente(colaboradorId){
 }
 function colaboradoresAtivos(){ return DB.colaboradores.filter(c => c.status === 'Ativo'); }
 
+/* Em que unidade o ASO foi feito (Jessica, 30/11/2026). O ASO acompanha a pessoa
+   quando ela muda de sala, então a unidade do cadastro não serve: vale a do
+   exame que o gerou ou a guardada no próprio ASO. '—' = não dá para saber. */
+function unidadeDoAso(x){
+  const e = x && x.origemEmissaoId && DB.emissoes.find(y => y.id === x.origemEmissaoId);
+  return uniNome((e && e.unidadeId) || (x && x.unidadeId));
+}
 /* acha o colaborador de uma emissão pelo nome (o campo é texto livre) */
 function colabDaEmissao(e){
   return DB.colaboradores.find(c => norm(c.nome) === norm(e.colaborador)) || null;
@@ -2122,7 +2129,8 @@ function sincronizarAsoDeEmissao(e, opts){
     aso.historico = [{
       tipo:aso.tipo, dataExame:aso.dataExame, vencimento:aso.vencimento,
       resultado:aso.resultado||'', medico:aso.medico||'',
-      s2220:aso.s2220||'', s2240:aso.s2240||'', origemEmissaoId:aso.origemEmissaoId||''
+      s2220:aso.s2220||'', s2240:aso.s2240||'', origemEmissaoId:aso.origemEmissaoId||'',
+      unidadeId:aso.unidadeId||''
     }].concat(aso.historico || []);
     aso.tipo = e.tipoExame || '';
     aso.dataExame = dataExame;
@@ -4019,7 +4027,9 @@ function marcarPedidoComExame(p, f){
 function itensAcompanhamento(){
   const colabDe = nome => DB.colaboradores.find(x => norm(x.nome) === norm(nome)) || null;
   const funcaoDe = nome => { const c = colabDe(nome); return c ? (c.funcao||'') : ''; };
-  const asoItens = alertasCriticos().filter(a => a.tipo === 'ASO').map(a => ({
+  /* o inapto é tratado na guia Afastados e inaptos, que também mostra o vencimento */
+  const inaptos = new Set(DB.colaboradores.filter(asoInapto).map(c => chaveAcomp(c.nome, c.unidadeId)));
+  const asoItens = alertasCriticos().filter(a => a.tipo === 'ASO' && !inaptos.has(chaveAcomp(a.nome, a.unidadeId))).map(a => ({
     origem:'ASO', colaborador:a.nome, unidadeId:a.unidadeId,
     tipo: a.tipoExameLabel, funcao: a.funcao, quando: 'vence ' + fmtDate(a.vencimento), dias: a.dias, data: a.vencimento || '',
     statusLabel:a.sem.label, statusCls:a.sem.cls,
@@ -4155,7 +4165,7 @@ const EXP_ACOMP_LISTAS = [
   { id:'pedidos',    label:'Pedidos das gerentes',  data:'data do pedido' },
   { id:'fazer',      label:'A fazer',               data:'vencimento do ASO' },
   { id:'acompanhar', label:'Acompanhar',            data:'data agendada' },
-  { id:'afastados',  label:'Afastados',             data:'vencimento do ASO' },
+  { id:'afastados',  label:'Afastados e inaptos',   data:'vencimento do ASO' },
   { id:'laudos',     label:'Laudos',                data:'vencimento do laudo' }
 ];
 const fmtDiasExp = d => d == null ? '' : (d < 0 ? Math.abs(d) + ' d vencido' : 'em ' + d + ' d');
@@ -4167,12 +4177,11 @@ function linhasExportAcomp(){
     pedidos:    pess(it.pedidos, 'Pedidos'),
     fazer:      pess(it.aFazer, 'A fazer'),
     acompanhar: pess(it.acompanhar, 'Acompanhar'),
-    afastados:  DB.colaboradores.filter(c => c.status === 'Afastado' && atlasAcompanha(c.unidadeId)).map(c => {
+    afastados:  colabsAfastados().map(c => {
       const a = asoVigente(c.id);
-      const ret = DB.emissoes.some(e => norm(e.colaborador) === norm(c.nome) && e.tipoExame === 'RETORNO' && !exameEncerrado(e));
-      return { lista:'Afastados', nome:c.nome, unidadeId:c.unidadeId, funcao:c.funcao||'', tipo:c.afastamento||'',
+      return { lista:'Afastados e inaptos', nome:c.nome, unidadeId:c.unidadeId, funcao:c.funcao||'', tipo:motivoTextoAfastados(c),
         quando: a ? 'ASO vence ' + fmtDate(a.vencimento) : 'sem ASO', data: a ? a.vencimento || '' : '', dias:'',
-        status: ret ? 'Retorno solicitado' : 'Aguardando retorno' };
+        status: (asoInapto(c) ? 'Inapto · ' : '') + situacaoAfastados(c).rotulo };
     }),
     laudos: alertasCriticos().filter(a => a.tipo === 'Laudo').map(a => ({ lista:'Laudos', nome:a.nome, unidadeId:a.unidadeId,
       funcao:'', tipo:a.detalhe, quando: a.vencimento ? 'vence ' + fmtDate(a.vencimento) : 'sem vencimento',
@@ -4300,37 +4309,64 @@ function alertaSemCadastro(){
 /* ---- grade de colaboradores AFASTADOS ----
    Status "Afastado" no cadastro passa a ser acompanhado aqui: afastamento exige
    retorno ao trabalho (ASO de retorno) e não pode ficar esquecido. */
+/* ── inapto (Jessica, 30/11/2026) ──
+   Quem tem como último RESULTADO "Inapto" entra na guia Afastados, sem mudar o
+   status: inapto não é o mesmo que afastado (INSS). Vale o último ASO que tem
+   resultado: um exame novo ainda sem resultado não tira a pessoa daqui.
+   Desligado e Inativo não entram. Devolve esse ASO, ou null. */
+function asoInapto(c){
+  if(!c || asoSemPendencia(c)) return null;
+  const a = asoVigente(c.id);
+  if(!a) return null;
+  const ult = [a].concat(a.historico || []).filter(x => x && x.resultado)
+    .sort((x,y) => (y.dataExame || '').localeCompare(x.dataExame || ''))[0];
+  return ult && ult.resultado === 'Inapto' ? ult : null;
+}
 function colabsAfastados(){
   const q = norm(UIAcomp.q);
   return DB.colaboradores
-    .filter(c => c.status === 'Afastado' && atlasAcompanha(c.unidadeId))
+    .filter(c => (c.status === 'Afastado' || asoInapto(c)) && atlasAcompanha(c.unidadeId))
     .filter(c => !q || norm(c.nome).includes(q))
     .sort((a,b) => (a.nome||'').localeCompare(b.nome||'','pt-BR'));
+}
+/* afastado (mesmo inapto) espera o retorno; quem só está inapto, qualquer exame novo */
+function situacaoAfastados(c){
+  const soInapto = c.status !== 'Afastado';
+  const pedido = DB.emissoes.some(e => norm(e.colaborador) === norm(c.nome) && !exameEncerrado(e) &&
+                                       (soInapto || e.tipoExame === 'RETORNO'));
+  return { soInapto, pedido, rotulo: soInapto ? (pedido ? 'Exame em andamento' : 'Aguardando reavaliação')
+                                              : (pedido ? 'Retorno solicitado' : 'Aguardando retorno') };
+}
+function motivoTextoAfastados(c){ return motivosAfastados(c).join(' · '); }
+function motivoAfastados(c){ return motivosAfastados(c).map(esc).join('<br>') || '—'; }
+function motivosAfastados(c){
+  const i = asoInapto(c);
+  return [i && 'Inapto no ASO de ' + tipoLabel(i.tipo) + ' em ' + fmtDate(i.dataExame),
+          c.status === 'Afastado' && (c.afastamento || (i ? 'Afastado no cadastro' : ''))].filter(Boolean);
 }
 function gridAfastados(){
   const todos = colabsAfastados();
   if(!todos.length) return '';
   const q = norm(UIAcomp.afastados);
-  const lista = q ? todos.filter(c => norm([c.nome, uniNome(c.unidadeId), c.funcao, c.afastamento]
+  const lista = q ? todos.filter(c => norm([c.nome, uniNome(c.unidadeId), c.funcao, c.afastamento, asoInapto(c) && 'Inapto']
     .filter(Boolean).join(' ')).includes(q)) : todos;
   const linhas = lista.map(c => {
     const a = asoVigente(c.id), s = a ? semaforo(a.vencimento) : null;
-    const temRetorno = DB.emissoes.some(e => norm(e.colaborador) === norm(c.nome)
-      && e.tipoExame === 'RETORNO' && !exameEncerrado(e));
+    const inapto = asoInapto(c), { soInapto, pedido, rotulo } = situacaoAfastados(c);
     return `<tr class="hover:bg-slate-50">
       <td class="px-4 py-3 font-medium text-slate-700">${esc(c.nome)}
+        ${inapto ? badge('Inapto', 'bg-red-100 text-red-700') : ''}
         ${c.revisar?`<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">revisar</span>`:''}</td>
       <td class="px-4 py-3 text-xs text-slate-600">${esc(uniNome(c.unidadeId))}</td>
       <td class="px-4 py-3 text-xs text-slate-600">${esc(c.funcao || '—')}</td>
-      <td class="px-4 py-3 text-xs text-slate-600">${esc(c.afastamento || '—')}</td>
+      <td class="px-4 py-3 text-xs text-slate-600">${motivoAfastados(c)}</td>
       <td class="px-4 py-3 text-xs whitespace-nowrap">${a ? fmtDate(a.vencimento) + ' ' + badge(s.label, s.cls) : '<span class="text-slate-400">sem ASO</span>'}</td>
-      <td class="px-4 py-3">${temRetorno
-        ? badge('Retorno solicitado','bg-blue-100 text-blue-700')
-        : badge('Aguardando retorno','bg-amber-100 text-amber-700')}</td>
+      <td class="px-4 py-3">${pedido
+        ? badge(rotulo,'bg-blue-100 text-blue-700') : badge(rotulo,'bg-amber-100 text-amber-700')}</td>
       <td class="px-4 py-3 text-right whitespace-nowrap no-print">
-        ${temRetorno ? '' : `<button onclick="agendarRetornoTrabalho('${c.id}')"
+        ${pedido ? '' : `<button onclick="${soInapto ? 'agendarReavaliacao' : 'agendarRetornoTrabalho'}('${c.id}')"
           class="px-2.5 py-1.5 rounded-lg text-xs bg-accent text-white hover:bg-blue-700 whitespace-nowrap">
-          <i class="fa-solid fa-calendar-plus mr-1"></i>Agendar retorno</button>`}
+          <i class="fa-solid fa-calendar-plus mr-1"></i>${soInapto ? 'Agendar reavaliação' : 'Agendar retorno'}</button>`}
         <button onclick="editarColab('${c.id}')" class="text-slate-400 hover:text-accent px-1.5" title="Editar cadastro"><i class="fa-solid fa-pen"></i></button>
       </td></tr>`;
   }).join('');
@@ -4338,15 +4374,15 @@ function gridAfastados(){
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden print-block">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-2 flex-wrap">
         <i class="fa-solid fa-user-clock text-amber-500"></i>
-        <h3 class="font-semibold text-sm text-slate-700">Colaboradores afastados</h3>
-        <span class="text-xs text-slate-500">${lista.length} pessoa(s)${q ? ` <span class="text-accent">de ${todos.length}</span>` : ''} · precisam de ASO de retorno ao trabalho</span>
+        <h3 class="font-semibold text-sm text-slate-700">Colaboradores afastados e inaptos</h3>
+        <span class="text-xs text-slate-500">${lista.length} pessoa(s)${q ? ` <span class="text-accent">de ${todos.length}</span>` : ''} · afastados precisam de ASO de retorno; inaptos, de reavaliação</span>
         <div class="ml-auto flex gap-2 no-print">${buscaGrade('afastados')}</div>
       </div>
       <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
         <table class="w-full text-sm data">
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
             <tr><th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Unidade</th><th class="px-4 py-3">Função</th>
-                <th class="px-4 py-3">Observação do afastamento</th><th class="px-4 py-3">ASO vence</th>
+                <th class="px-4 py-3">Motivo</th><th class="px-4 py-3">ASO vence</th>
                 <th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right no-print">Ação</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">${lista.length ? linhas : vazio('Nenhum resultado para essa busca.')}</tbody>
@@ -4359,6 +4395,12 @@ function agendarRetornoTrabalho(colaboradorId){
   const c = colab(colaboradorId); if(!c || barradoForaAtlas(c.unidadeId)) return;
   novaEmissao({ colaborador:c.nome, unidadeId:c.unidadeId, tipoExame:'RETORNO', funcao:c.funcao||'' },
               { titulo:'Retorno ao trabalho — ' + c.nome });
+}
+/* quem só está inapto: sugere Monitoramento, mas o tipo pode ser trocado (quem define é o médico) */
+function agendarReavaliacao(colaboradorId){
+  const c = colab(colaboradorId); if(!c || barradoForaAtlas(c.unidadeId)) return;
+  novaEmissao({ colaborador:c.nome, unidadeId:c.unidadeId, tipoExame:'MONITORAMENTO', funcao:c.funcao||'' },
+              { titulo:'Reavaliação — ' + c.nome });
 }
 /* ---- Conciliação: liga exames órfãos ao colaborador certo do cadastro ----
    Sugere automaticamente o colaborador mais parecido (nome), a Jessica confirma. */
@@ -4452,7 +4494,7 @@ function viewAcompanhamentos(){
     { id:'pedidos',    label:'Pedidos',    icon:'fa-inbox',          n:it.pedidos.length, tom:'alerta' },
     { id:'fazer',      label:'A fazer',    icon:'fa-calendar-plus',  n:it.aFazer.length },
     { id:'acompanhar', label:'Acompanhar', icon:'fa-truck-medical',  n:it.acompanhar.length },
-    { id:'afastados',  label:'Afastados',  icon:'fa-user-clock',     n:nAfast },
+    { id:'afastados',  label:'Afastados e inaptos',  icon:'fa-user-clock',     n:nAfast },
     { id:'laudos',     label:'Laudos',     icon:'fa-file-shield',    n:alertasLaudo.length }
   ];
   /* abre em Pedidos quando tem gente esperando resposta; senão, no trabalho do dia */
@@ -4467,7 +4509,7 @@ function viewAcompanhamentos(){
                              'Nenhum exame a agendar — tudo em dia!', true)
   : aba === 'acompanhar' ? gridAcompanhamento(it.acompanhar, 'Acompanhar agendamentos', 'fa-truck-medical',
                              'acompanhar', 'Nada solicitado ou agendado no momento.')
-  : aba === 'afastados'  ? (gridAfastados() || `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">Ninguém afastado no momento.</div>`)
+  : aba === 'afastados'  ? (gridAfastados() || `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">Ninguém afastado ou inapto no momento.</div>`)
   :                        gridAlertas('Laudo', 'Alertas de laudos SST — atrasos e próximos vencimentos',
                              alertasLaudo, 'laudos');
 
@@ -8334,17 +8376,17 @@ function fichaColab(id){
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Histórico de ASOs (${asos.length})</p>
         <div class="overflow-x-auto border border-slate-200 rounded-lg">
           <table class="w-full text-xs"><thead class="bg-slate-50 text-slate-500">
-            <tr><th class="px-3 py-2 text-left">Tipo</th><th class="px-3 py-2 text-left">Exame</th>
+            <tr><th class="px-3 py-2 text-left">Tipo</th><th class="px-3 py-2 text-left">Unidade</th><th class="px-3 py-2 text-left">Exame</th>
                 <th class="px-3 py-2 text-left">Vencimento</th><th class="px-3 py-2 text-left">Situação</th>
                 <th class="px-3 py-2 text-left">S-2220</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
               ${asos.length ? asos.map(a => {
                 /* só o vigente tem situação; versão anterior foi substituída por um exame novo */
                 const s = a === asoAtual ? situacaoAso(a, c) : { label:'Substituído', cls:'bg-slate-100 text-slate-500' };
-                return `<tr><td class="px-3 py-2">${esc(tipoLabel(a.tipo))}</td><td class="px-3 py-2">${esc(dataExameTxt(a))}</td>
+                return `<tr><td class="px-3 py-2">${esc(tipoLabel(a.tipo))}</td><td class="px-3 py-2">${esc(unidadeDoAso(a))}</td><td class="px-3 py-2">${esc(dataExameTxt(a))}</td>
                   <td class="px-3 py-2">${fmtDate(a.vencimento)}</td><td class="px-3 py-2">${badge(s.label,s.cls)}</td>
                   <td class="px-3 py-2 text-slate-500">${a.s2220 && a.s2220.recibo ? esc(a.s2220.recibo) : '—'}</td></tr>`;
-              }).join('') : '<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">Sem ASOs registrados</td></tr>'}
+              }).join('') : '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">Sem ASOs registrados</td></tr>'}
             </tbody></table></div>
       </div>
       ${ems.length ? `<div>
@@ -8604,9 +8646,9 @@ function historicoColabHTML(id){
 
   ${secao('3. Histórico de ASOs (' + asos.length + ')')}
   ${asos.length ? `<table class="grid">
-    <thead><tr><th ${th}>Tipo</th><th ${th}>Data do exame</th><th ${th}>Vencimento</th><th ${th}>Resultado</th><th ${th}>Recibo S-2220</th></tr></thead>
+    <thead><tr><th ${th}>Tipo</th><th ${th}>Unidade</th><th ${th}>Data do exame</th><th ${th}>Vencimento</th><th ${th}>Resultado</th><th ${th}>Recibo S-2220</th></tr></thead>
     <tbody>${asos.map(a => `<tr>
-      <td ${td}>${esc(tipoLabel(a.tipo))}</td><td ${td}>${esc(dataExameTxt(a))}</td>
+      <td ${td}>${esc(tipoLabel(a.tipo))}</td><td ${td}>${esc(unidadeDoAso(a))}</td><td ${td}>${esc(dataExameTxt(a))}</td>
       <td ${td}>${fmtDate(a.vencimento)}</td><td ${td}>${esc(a.resultado||'—')}</td>
       <td ${td}>${a.s2220 && a.s2220.recibo ? esc(a.s2220.recibo) : '—'}</td></tr>`).join('')}</tbody></table>`
     : '<p>Sem ASOs registrados.</p>'}
@@ -10272,6 +10314,7 @@ function historicoAso(id){
     <tr class="${vigente?'bg-emerald-50':''}">
       <td class="px-3 py-2">${vigente?badge('Vigente','bg-emerald-100 text-emerald-700'):'<span class="text-slate-400 text-xs">anterior</span>'}</td>
       <td class="px-3 py-2 text-xs">${esc(tipoLabel(x.tipo))}${x.origemEmissaoId?' <span class="text-[10px] px-1 rounded bg-blue-100 text-blue-700">exame</span>':''}</td>
+      <td class="px-3 py-2 text-xs">${esc(unidadeDoAso(x))}</td>
       <td class="px-3 py-2 text-xs whitespace-nowrap">${esc(dataExameTxt(x))}</td>
       <td class="px-3 py-2 text-xs whitespace-nowrap">${fmtDate(x.vencimento)}</td>
       <td class="px-3 py-2 text-xs">${esc(x.medico||'—')}</td>
@@ -10286,7 +10329,7 @@ function historicoAso(id){
       <div class="overflow-x-auto border border-slate-200 rounded-lg">
         <table class="w-full text-sm">
           <thead class="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 text-left">
-            <tr><th class="px-3 py-2">Versão</th><th class="px-3 py-2">Tipo</th><th class="px-3 py-2">Exame</th>
+            <tr><th class="px-3 py-2">Versão</th><th class="px-3 py-2">Tipo</th><th class="px-3 py-2">Unidade</th><th class="px-3 py-2">Exame</th>
                 <th class="px-3 py-2">Vencimento</th><th class="px-3 py-2">Médico</th>
                 <th class="px-3 py-2">Resultado</th><th class="px-3 py-2">S-2220</th></tr></thead>
           <tbody class="divide-y divide-slate-100">${versoes.join('')}</tbody>
