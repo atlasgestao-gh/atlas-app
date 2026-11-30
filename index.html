@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.11.30-dfb56be é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.11.30-6b6a39d é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.11.30-dfb56be
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.11.30-6b6a39d
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -8333,6 +8333,69 @@ async function excluirColab(id){
   DB.asos = DB.asos.filter(a => a.colaboradorId !== id);
   save(); viewCadastros(); toast('Colaborador excluído.');
 }
+/* ═════════ transferência entre unidades (Jessica, 30/11/2026) ═════════
+   Mesmo vínculo: a ficha, a admissão e os ASOs continuam. Não é desligamento
+   nem nova admissão (essa é pelas Admissões). O ASO acompanha a pessoa e
+   guarda a unidade em que foi feito (unidadeDoAso); exame em aberto vai junto,
+   encerrado fica na unidade antiga, com a cobrança dela (propagarColaborador).
+   Só o acesso total: mexe em duas unidades, que outro login pode não ver.
+   Os nomes das unidades ficam gravados para quem só enxerga uma delas. */
+function transferenciasDe(c){
+  return (Array.isArray(c && c.transferencias) ? c.transferencias : []).slice()
+    .sort((a,b) => String(b.data || '').localeCompare(String(a.data || '')));
+}
+function textoTransferencia(t){
+  const nome = (id, guardado) => uni(id) ? uniNome(id) : guardado || '—';
+  const mudou = t.funcaoPara && norm(t.funcaoDe || '') !== norm(t.funcaoPara);
+  return fmtDate(t.data) + ' · de ' + nome(t.de, t.deNome) + ' para ' + nome(t.para, t.paraNome) +
+         (mudou ? ' · função: ' + (t.funcaoDe || '—') + ' → ' + t.funcaoPara : '');
+}
+function transferirColab(id){
+  const c = colab(id);
+  if(!c || !ACESSO.irrestrito) return;
+  if(c.status === 'Desligado'){ toast('Esta pessoa está como Desligada. Se for uma nova admissão, use Admissões.', 'erro'); return; }
+  const atual = c.funcao ? funcaoCanonica(c.funcao) : '', funcoes = funcoesCanonicasCadastradas().slice();
+  if(atual && !funcoes.some(f => norm(f) === norm(atual))) funcoes.push(atual);
+  const ultima = (transferenciasDe(c)[0] || {}).data || '';
+  openForm({
+    title:'Transferir — ' + c.nome, largura:'max-w-2xl',
+    fields: [
+      { type:'html', name:'i', html:`<div class="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900 space-y-1">
+          <p>Hoje: <b>${esc(uniNome(c.unidadeId))}</b> · ${esc(c.funcao || 'sem função')} · admissão ${fmtDate(c.admissao)}.</p>
+          <p>Use só quando o <b>vínculo continua o mesmo</b>. A ficha, a admissão e os ASOs são mantidos. Exames abertos vão para a
+            nova unidade; os encerrados e a cobrança deles ficam na antiga. Se for nova admissão, use Admissões.</p>
+        </div>` },
+      { name:'unidadeId', label:'Nova unidade', type:'select', req:true, col:'sm:col-span-2',
+        options:[{ v:'', l:'— selecione —' }].concat(opcoesUnidades().filter(o => o.v !== c.unidadeId)) },
+      { name:'data', label:'Data da transferência', type:'date', req:true },
+      { name:'funcao', label:'Função na nova unidade', type:'select', req:true,
+        options:[{ v:'', l:'— selecione —' }].concat(funcoes.map(f => ({ v:f, l:f }))) },
+      ...(c.status === 'Inativo' ? [{ name:'ativar', type:'checkbox', col:'sm:col-span-2', label:'Voltar ' + c.nome + ' para Ativo' }] : [])
+    ],
+    values: { funcao:atual, ativar:true },
+    afterRender: () => { $('#modalFoot').querySelectorAll('button')[1].textContent = 'Transferir'; },
+    onSave: v => {
+      if(!uni(v.unidadeId) || v.unidadeId === c.unidadeId){ toast('Escolha outra unidade.', 'erro'); return; }
+      if(v.data > isoToday()){ toast('A data não pode ser futura. Registre a transferência quando ela acontecer.', 'erro'); return; }
+      if(c.admissao && v.data < c.admissao){ toast('A transferência não pode ser anterior à admissão.', 'erro'); return; }
+      if(ultima && v.data < ultima){ toast('Já há uma transferência mais recente, em ' + fmtDate(ultima) + '.', 'erro'); return; }
+      const antes = { nome:c.nome, funcao:c.funcao, unidadeId:c.unidadeId, status:c.status };
+      const mudouFuncao = norm(atual) !== norm(v.funcao);
+      c.transferencias = (Array.isArray(c.transferencias) ? c.transferencias : []).concat([{ data:v.data,
+        de:antes.unidadeId || '', deNome:uniNome(antes.unidadeId), para:v.unidadeId, paraNome:uniNome(v.unidadeId),
+        funcaoDe:antes.funcao || '', funcaoPara:v.funcao,
+        registradoEm:new Date().toISOString(), por:String(SESSAO.email || '').toLowerCase() }]);
+      c.unidadeId = v.unidadeId;
+      if(mudouFuncao) c.funcao = v.funcao;
+      if(v.ativar && c.status === 'Inativo'){ c.status = 'Ativo'; delete c.notaStatus; }
+      let eco = propagarColaborador(c, antes);
+      if(ajustarValidadeAso(c)) eco += ' Vencimento do ASO recalculado.';
+      save(); closeModal(); go(rota);
+      toast('Transferência de ' + c.nome + ' registrada.' + eco);
+      if(mudouFuncao) toast('A função mudou. Confira se é preciso fazer um ASO de Mudança de Risco.', 'alerta');
+    }
+  });
+}
 function fichaColab(id){
   const c = colab(id), u = uni(c.unidadeId);
   registrarAtividade('abriu_ficha', { colaborador_id: id });
@@ -8364,6 +8427,10 @@ function fichaColab(id){
                  badge('exigida','bg-teal-100 text-teal-700') + ' <span class="text-[11px] text-slate-500">por ' + esc(cartColab.motivo) +
                  '</span><p class="text-[11px] text-teal-700 mt-0.5">' + esc(EXAMES_CARTEIRINHA.join(' · ')) + '</p>') : ''}</div>
       </div>
+      ${transferenciasDe(c).length ? `<div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Transferências</p>
+        <div class="space-y-1 text-xs">${transferenciasDe(c).map(t =>
+          `<p class="bg-slate-50 rounded-lg px-3 py-2 text-slate-700">${esc(textoTransferencia(t))}</p>`).join('')}</div></div>` : ''}
       ${mtz ? `<div>
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Exames obrigatórios (matriz PCMSO — ${esc(mtz.cbo)})</p>
         <div class="grid sm:grid-cols-2 gap-2 text-xs">
@@ -8429,6 +8496,8 @@ function fichaColab(id){
           class="px-3 py-2 rounded-lg text-sm bg-accent text-white hover:bg-blue-700"><i class="fa-solid fa-calendar-plus mr-1"></i> Agendar exame</button>`}
         <button onclick="closeModal();editarColab('${c.id}')"
           class="px-3 py-2 rounded-lg text-sm bg-slate-100 hover:bg-slate-200"><i class="fa-solid fa-pen mr-1"></i> Editar cadastro</button>
+        ${ACESSO.irrestrito && c.status !== 'Desligado' ? `<button onclick="transferirColab('${c.id}')"
+          class="px-3 py-2 rounded-lg text-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-right-left mr-1"></i> Transferir</button>` : ''}
         <button onclick="baixarHistoricoColab('${c.id}')"
           class="px-3 py-2 rounded-lg text-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-download mr-1"></i> Baixar histórico</button>
         <button onclick="abrirHistoricoColab('${c.id}')"
@@ -8643,6 +8712,8 @@ function historicoColabHTML(id){
   </table>
 
   ${admHistoricoHTML(c, secao, campo)}
+
+  ${transferenciasDe(c).length ? '<p><b>Transferências:</b></p>' + transferenciasDe(c).map(t => '<p>' + esc(textoTransferencia(t)) + '</p>').join('') : ''}
 
   ${secao('3. Histórico de ASOs (' + asos.length + ')')}
   ${asos.length ? `<table class="grid">
