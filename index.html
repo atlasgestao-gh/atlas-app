@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.11.30-6b6a39d é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.09-20dfd5b é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.11.30-6b6a39d
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.09-20dfd5b
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -14343,7 +14343,8 @@ const ADM_REGIMES = [
 const ADM_SECOES = [
   { t:'Dados pessoais', c:[
     ['f_nome','Nome completo',4], ['f_nasc','Data de nascimento',2,'date'],
-    ['f_natal','Local de nascimento',4,'','Cidade/Estado'], ['f_ecivil','Estado civil',2],
+    ['f_natal','Local de nascimento',2,'','Cidade/Estado'], ['f_nacional','Nacionalidade',2,'','BRASILEIRA'],
+    ['f_ecivil','Estado civil',2],
     ['f_conjuge','Nome do cônjuge',4], ['f_cel','Celular (DDD)',2],
     ['f_email','E-mail',4], ['f_recado','Tel. fixo ou recado',2] ] },
   { t:'Endereço', c:[ ['f_end','Endereço completo',6] ] },
@@ -15287,7 +15288,7 @@ function admFichaHTML(a){
   const cru = 'style="text-transform:none"';
   const unidade = esc(admUniRotulo(a.unidadeId));
   const funcao=v('f_funcao'), salario=v('f_salario'), admissao=dt('f_admissao'), end=v('f_end');
-  const nome=v('f_nome'), nasc=dt('f_nasc'), natal=v('f_natal'), ecivil=v('f_ecivil');
+  const nome=v('f_nome'), nasc=dt('f_nasc'), natal=v('f_natal'), nacional=v('f_nacional'), ecivil=v('f_ecivil');
   const rg=v('f_rg'), orgao=v('f_orgao','SSP/'), exp=dt('f_exp'), cpf=v('f_cpf');
   const pai=v('f_pai'), mae=v('f_mae'), cnh=v('f_cnh',traco);
   const titulo=v('f_titulo'), zona=v('f_zona'), secao=v('f_secao');
@@ -15323,7 +15324,8 @@ function admFichaHTML(a){
       <div class="ff" style="flex:1.5"><span class="fl">Data de Nascimento</span><span class="fv">${nasc}</span></div>
     </div>
     <div class="fr">
-      <div class="ff" style="flex:3"><span class="fl">Local de Nascimento</span><span class="fv">${natal}</span></div>
+      <div class="ff" style="flex:2"><span class="fl">Local de Nascimento</span><span class="fv">${natal}</span></div>
+      <div class="ff" style="flex:1.5"><span class="fl">Nacionalidade</span><span class="fv">${nacional}</span></div>
       <div class="ff" style="flex:1.5"><span class="fl">Estado Civil</span><span class="fv">${ecivil}</span></div>
     </div>
     <div class="fr">
@@ -15468,22 +15470,22 @@ function admContratoHTML(d){
   const u = ADM_CONTRATO_UNI[d.uniKey] || {};
   const uni = { sede:esc(u.sede), trabalho:esc(u.trabalho), local:esc(u.local), nomeFull:esc(u.nomeFull) };
   const nome = esc(d.nome), cpf = esc(d.cpf), end = esc(d.endereco), sal = esc(d.salario),
-        func = esc(d.funcao), desc = esc(d.descricao);
+        func = esc(d.funcao), desc = esc(d.descricao), nac = d.nacionalidade ? ', ' + esc(d.nacionalidade) : '';
   const dt = d.data ? String(d.data).split('-').reverse().join('/') : '____/____/' + HOJE.getFullYear();
     return `
         <div class="text-center text-bold">CONTRATO INDIVIDUAL DE TRABALHO POR PRAZO INDETERMINADO</div>
         <div class="spacer"></div>
-        <p>Pelo presente instrumento particular, que entre si, fazem, de um lado como EMPREGADORA, ${uni.sede}, neste ato representada por quem de direito, e de outro lado, como EMPREGADO(A) <span class="text-bold">${nome}</span>, portador do CPF inscrito sob n° ${cpf}, portador da Carteira de Trabalho e Previdência Social – CLT DIGITAL, residente e domiciliado(a) na ${end}, firmam o presente CONTRATO INDIVIDUAL DE TRABALHO, nos termos seguinte:</p>
+        <p>Pelo presente instrumento particular, que entre si, fazem, de um lado como EMPREGADORA, ${uni.sede}, neste ato representada por quem de direito, e de outro lado, como EMPREGADO(A) <span class="text-bold">${nome}</span>${nac}, portador do CPF inscrito sob n° ${cpf}, portador da Carteira de Trabalho e Previdência Social – CLT DIGITAL, residente e domiciliado(a) na ${end}, firmam o presente CONTRATO INDIVIDUAL DE TRABALHO, nos termos seguinte:</p>
 
         <p><span class="text-bold">CLÁUSULA PRIMEIRA – DO OBJETO:</span><br>
         1.1 O objeto do presente contrato é a prestação de serviços pelo(a) EMPREGADO(A) à EMPREGADORA em caráter de dedicação compatível com a jornada contratada, comprometendo-se o(a) EMPREGADO(A) a não exercer atividade que configure conflito de interesse, concorrência direta ou incompatibilidade de jornada com suas funções durante a vigência deste contrato.<br>
         1.2 O presente contrato não substituirá eventuais contratos de experiência anteriormente celebrados, entrando em vigor somente após o término do respectivo período de experiência, inclusive de sua prorrogação, caso esta venha a ocorrer. A conversão para o presente contrato pressupõe a extinção regular do contrato de experiência anterior, sendo prerrogativa exclusiva do empregador a decisão sobre seu encerramento, eventual prorrogação ou transformação em contrato por prazo indeterminado.<br>
         1.3 Decorrido o prazo de experiência sem manifestação contrária das partes, o presente contrato passará a vigorar por prazo indeterminado, permanecendo inalteradas as demais cláusulas contratuais.<br>
         1.4. O contrato de experiência e eventual prorrogação será firmado por meio de instrumento apartado.<br>
-        O(A) EMPREGADO(A) declara, no ato da assinatura deste contrato, não exercer atividade remunerada, vínculo empregatício ou prestação de serviços com terceiros ao contrato, estabelecendo as partes que há exclusividade na prestação de serviços em prol do EMPREGADOR no presente contrato, comprometendo-se a comunicar previamente qualquer alteração dessa condição durante a vigência do contrato. A omissão ou declaração falsa poderá ensejar rescisão por justa causa, nos termos do art. 482, alínea "a", da CLT.</p>
+        1.5. O(A) EMPREGADO(A) declara, no ato da assinatura deste contrato, não exercer atividade remunerada, vínculo empregatício ou prestação de serviços com terceiros ao contrato, estabelecendo as partes que há exclusividade na prestação de serviços em prol do EMPREGADOR no presente contrato, comprometendo-se a comunicar previamente qualquer alteração dessa condição durante a vigência do contrato. A omissão ou declaração falsa poderá ensejar rescisão por justa causa, nos termos do art. 482, alínea "a", da CLT.</p>
 
         <p><span class="text-bold">CLÁUSULA SEGUNDA – DA FUNÇÃO</span><br>
-        2.1 O(A) EMPREGADO(A) compromete-se a prestar seus serviços junto ao quadro de funcionários da EMPREGADORA, para exercer o cargo de <span class="text-bold">${func}</span>, cujas atividades consistem em: ${desc}, competindo-lhe, além das atribuições inerentes à função, além de outras atividades correlatas, compatíveis com sua qualificação, condição pessoal e necessidades do serviço, bem como aquelas que lhe forem regularmente determinadas pela EMPREGADORA, por meio de ordens verbais ou escritas, nos termos do art. 456 da CLT.<br>
+        2.1 O(A) EMPREGADO(A) compromete-se a prestar seus serviços junto ao quadro de funcionários da EMPREGADORA, para exercer o cargo de <span class="text-bold">${func}</span>, competindo-lhe ${desc}, além das atribuições inerentes à função, além de outras atividades correlatas, compatíveis com sua qualificação, condição pessoal e necessidades do serviço, bem como aquelas que lhe forem regularmente determinadas pela EMPREGADORA, por meio de ordens verbais ou escritas, nos termos do art. 456 da CLT.<br>
         2.2. Durante a vigência deste contrato, o(a) EMPREGADO(A) poderá ser designado(a) para o exercício de outra função compatível com sua qualificação profissional, condição pessoal e necessidade do serviço, por conveniência da EMPREGADORA, desde que observadas as disposições legais aplicáveis e, quando exigido por lei, mediante anuência do(a) EMPREGADO(A).</p>
 
         <p><span class="text-bold">CLÁUSULA TERCEIRA – DA REMUNERAÇÃO</span><br>
@@ -15501,16 +15503,16 @@ function admContratoHTML(d){
         4.2 O(A) EMPREGADO(A) obriga-se a restituir à EMPREGADORA, ao término do contrato de trabalho ou quando solicitado, os materiais, uniformes, equipamentos e demais bens que lhe tenham sido confiados, autorizando o desconto dos valores correspondentes em verbas rescisórias, em caso de não devolução injustificada ou dano comprovadamente causado por dolo ou culpa.<br>
         4.3 O(A) EMPREGADO(A) declara ciência de que deverá zelar pelo patrimônio da EMPREGADORA, de terceiros, bem como pelos bens, valores, documentos, equipamentos, materiais e demais itens que estejam sob sua guarda, utilização ou responsabilidade em razão das atividades exercidas.<br>
         4.4 Na hipótese de o(a) EMPREGADO(A), por dolo ou culpa, causar dano, extravio, perda, retenção indevida, violação, utilização inadequada ou qualquer prejuízo ao patrimônio da EMPREGADORA ou de terceiros, inclusive clientes, fornecedores, parceiros comerciais ou usuários dos serviços da empresa, poderá a EMPREGADORA efetuar os descontos legalmente admitidos, observados os limites do art. 462 da CLT, sem prejuízo da adoção das medidas administrativas, civis, trabalhistas e judiciais cabíveis, inclusive para ressarcimento integral dos prejuízos comprovadamente suportados.<br>
-        4.4.1. O desconto previsto no item acima também poderá ocorrer quando da não devolução pelo empregado ao empregador de credenciais, uniformes e demais materiais, desde já concordando o empregado com eventuais descontos pela não devolução ou extravio desses itens.<br>
+        4.4.1. O desconto previsto no item acima também poderá ocorrer quando da não devolução pelo empregado ao empregador de credenciais, uniformes e demais materiais; desde já, o empregado concorda com eventuais descontos pela não devolução ou extravio desses itens.<br>
         4.5 O(A) EMPREGADO(A) autoriza que, nas hipóteses de suspensão do contrato de trabalho ou de rescisão contratual, sejam efetuados os descontos legalmente admitidos relativos a débitos líquidos, certos e exigíveis regularmente constituídos perante a EMPREGADORA, observados os limites e condições previstos na legislação trabalhista aplicável.<br>
         4.6 O(A) EMPREGADO(A) declara ter pleno conhecimento dos termos e condições estabelecidos na cartilha informativa divulgada pelo Governo Federal referente ao crédito consignado do trabalhador privado, reconhecendo que a contratação de tal modalidade de empréstimo constitui relação jurídica exclusiva entre o(a) EMPREGADO(A) e a instituição financeira escolhida, regida integralmente pelas normas e diretrizes fixadas pelo Governo Federal, sem qualquer ingerência, responsabilidade ou participação da EMPREGADORA na celebração, execução ou encerramento do referido contrato de crédito, concordando, desde já, com os descontos efetuados a tal título caso opte por fazer o referido empréstimo.</p>
 
         <p><span class="text-bold">CLÁUSULA QUINTA – DA JORNADA DE TRABALHO</span><br>
-        5.1 A jornada de trabalho será de 44 (quarenta e quatro) horas semanais, distribuídas pelos dias e horários definidos pela EMPREGADORA, conforme necessidade do serviço, observados os limites legais, com intervalo de 1 (uma) hora para repouso e alimentação.<br>
-        5.2. O(A) EMPREGADO(A) gozará de repouso semanal remunerado de, no mínimo, 24 (vinte e quatro) horas consecutivas, preferencialmente aos domingos, além dos feriados civis e religiosos conforme o artigo 67 da Consolidação das Leis do Trabalho.<br>
+        5.1 A jornada de trabalho será de 40 (quarenta) horas semanais, distribuídas em 5 (cinco) dias de trabalho de 8 (oito) horas diárias, em escala 5x2, nos dias e horários definidos pela EMPREGADORA, conforme necessidade do serviço, observados os limites legais, com intervalo de 1 (uma) hora para repouso e alimentação.<br>
+        5.2 O(A) EMPREGADO(A) gozará de 2 (dois) dias de descanso semanal remunerado, de, no mínimo, 24 (vinte e quatro) horas consecutivas cada, podendo ser concedidos em dias consecutivos ou não, conforme escala de revezamento estabelecida pela EMPREGADORA e de acordo com as necessidades operacionais do serviço, preferencialmente aos domingos e feriados civis e religiosos, observadas as disposições do art. 67 da Consolidação das Leis do Trabalho.<br>
         5.3. O(A) EMPREGADO(A) compromete-se a cumprir a jornada ajustada, podendo haver prestação de horas extraordinárias, observados os limites legais e constitucionais aplicáveis. As horas excedentes poderão ser objeto de compensação, na forma da legislação vigente e de eventual acordo de compensação ou banco de horas firmado entre as partes. Na impossibilidade de compensação, as horas extraordinárias serão remuneradas com o adicional legal ou normativo aplicável.<br>
         5.4. O(A) EMPREGADO(A) declara ciência de que sua jornada e horários de trabalho poderão ser ajustados pela EMPREGADORA, conforme necessidade do serviço, mediante comunicação prévia e observadas as disposições legais aplicáveis, comprometendo-se a laborar nos turnos existentes na empresa compatíveis com sua função e com os limites legais da jornada de trabalho.<br>
-        5.5. As partes pactuam, desde já, a possibilidade de adoção de regime de compensação de jornada e/ou banco de horas, conforme disposto no artigo 59, §5º da CLT, que será formalizado por meio de termo aditivo ao presente contrato.<br>
+        5.5. As partes pactuam, desde já, a possibilidade de adoção de regime de compensação de jornada e/ou banco de horas, conforme disposto no artigo 59, §2º e §5º, da CLT, que será formalizado por meio de termo aditivo ao presente contrato.<br>
         5.6 Poderá ser dispensado o acréscimo salarial relativo às horas extraordinárias quando estas forem devidamente compensadas por meio de banco de horas ou regime de compensação de jornada, na forma da legislação trabalhista vigente.<br>
         5.7 Na hipótese de ausência injustificada ou atraso do(a) EMPREGADO(A), poderá haver o desconto proporcional correspondente em sua remuneração, ressalvadas as hipóteses legalmente justificadas, autorizadas por lei ou posteriormente compensadas mediante banco de horas ou regime de compensação de jornada.<br>
         5.8 O descanso semanal remunerado e os feriados civis e religiosos observarão a legislação aplicável, podendo eventual labor nesses períodos ser remunerado na forma da lei ou objeto de compensação, conforme necessidade do serviço.<br>
@@ -15533,7 +15535,7 @@ function admContratoHTML(d){
         7.6 O(A) EMPREGADO(A) declara ciência de que a EMPREGADORA adota política de tolerância zero em relação ao consumo de bebidas alcoólicas, substâncias entorpecentes ou qualquer droga ilícita durante o exercício das atividades laborais ou nas dependências da empresa e do aeroporto, inclusive em períodos de intervalo e descanso. O(A) EMPREGADO(A) anui, desde já, com a eventual realização de testes de alcoolemia ou triagem toxicológica, sempre que solicitado pela EMPREGADORA ou pelas autoridades aeroportuárias competentes, em conformidade com a legislação vigente. O descumprimento desta política poderá ensejar rescisão por justa causa, nos termos do art. 482 da CLT, sem prejuízo das responsabilidades administrativas e legais cabíveis.<br>
         7.7. Em razão da natureza das atividades desempenhadas em ambiente de sala VIP aeroportuária, com atendimento a passageiros premium, o(a) EMPREGADO(A) compromete-se a manter, durante toda a jornada de trabalho, padrão de apresentação pessoal condizente com as normas internas da EMPREGADORA, incluindo uso obrigatório e correto do uniforme fornecido, higiene pessoal adequada, postura profissional e linguagem respeitosa no trato com clientes, colegas e demais envolvidos. O não cumprimento reiterado dos padrões de apresentação e conduta estabelecidos poderá ensejar advertência, suspensão ou rescisão por justa causa, conforme a gravidade e reincidência da conduta, nos termos da legislação trabalhista aplicável.<br>
         7.8. O(A) EMPREGADO(A) declara ciência de que a EMPREGADORA adota política expressa de prevenção e combate ao assédio moral, assédio sexual e quaisquer formas de violência no ambiente de trabalho, nos termos da Lei nº 14.457/2023 e demais normativas aplicáveis. O(A) EMPREGADO(A) compromete-se a observar integralmente tais diretrizes, abstendo-se de condutas que configurem assédio, discriminação, intimidação ou constrangimento a colegas, superiores, subordinados, clientes ou terceiros. O descumprimento desta política poderá ensejar as medidas disciplinares cabíveis, inclusive rescisão por justa causa, nos termos do art. 482 da CLT, sem prejuízo das responsabilidades civil e penal aplicáveis.<br>
-        7.9. O(A) EMPREGADO(A) declara ciência da existência e funcionamento da Comissão Interna de Prevenção de Acidentes (CIPA) e/ou da Comissão de Representação dos Empregados, quando aplicável, comprometendo-se a colaborar com suas atividades e a comunicar a essas instâncias quaisquer situações de risco, assédio ou irregularidade no ambiente de trabalho, dando ciência à existência de canal de denúncia: compliance@vipadvantage.com.br<br>
+        7.9. O(A) EMPREGADO(A) declara ciência da existência e/ou possibilidade de instituição, pela EMPREGADORA, conforme exigência legal, enquadramento aplicável e estrutura de cada unidade operacional, da Comissão Interna de Prevenção de Acidentes (CIPA) e/ou da Comissão de Representação dos Empregados, quando aplicável, comprometendo-se a colaborar com suas atividades e a comunicar a essas instâncias quaisquer situações de risco, assédio ou irregularidade no ambiente de trabalho, por meio dos canais internos disponibilizados pela EMPREGADORA, conforme previsto em regulamento interno, políticas corporativas e procedimentos institucionais vigentes.<br>
         7.10. O(A) EMPREGADO(A) declara ter participado do processo de integração admissional promovido pela EMPREGADORA, ocasião em que foram apresentados as normas internas, os procedimentos operacionais, as políticas de conduta, os equipamentos de proteção disponíveis e as diretrizes de segurança aplicáveis à sua função. O(A) EMPREGADO(A) reconhece ter recebido todas as orientações necessárias ao adequado desempenho de suas atividades, não podendo alegar desconhecimento das normas e procedimentos apresentados.</p>
 
         <p><span class="text-bold">CLÁUSULA OITAVA – DA CONFIDENCIALIDADE, REDES SOCIAIS E SEGURANÇA OPERACIONAL</span><br>
@@ -15542,11 +15544,11 @@ function admContratoHTML(d){
         8.3 É vedado ao(à) EMPREGADO(A) divulgar, compartilhar ou repassar a terceiros quaisquer informações confidenciais, salvo mediante autorização prévia e expressa da EMPREGADORA.<br>
         8.4 O(A) EMPREGADO(A) compromete-se a não divulgar, publicar, comentar ou compartilhar, por qualquer meio de comunicação, inclusive redes sociais, aplicativos de mensagens, internet ou veículos de mídia, informações, imagens, situações ou ocorrências relacionadas às atividades da EMPREGADORA ou ao ambiente operacional, especialmente aquelas ocorridas em área aeroportuária ou envolvendo clientes e usuários da sala VIP.<br>
         8.5 É vedado ao(à) EMPREGADO(A) utilizar a marca, logotipo, nome comercial, identidade visual ou qualquer elemento de propriedade intelectual da EMPREGADORA em perfis pessoais em redes sociais, aplicativos ou qualquer outro meio digital, sem autorização prévia e expressa. Da mesma forma, é vedado ao(à) EMPREGADO(A) se apresentar publicamente como representante ou porta-voz da EMPREGADORA fora dos limites de sua função, bem como emitir opiniões, comentários ou declarações que possam ser associados à empresa sem autorização formal. O descumprimento poderá ensejar rescisão por justa causa e responsabilização civil pelos danos reputacionais causados.<br>
-        8.6 É vedado ao(à) EMPREGADO(A) realizar registros, gravações, fotografias, cópias ou qualquer forma de reprodução de informações, documentos, sistemas ou ambientes internos da EMPREGADORA, salvo mediante autorização prévia e expressa.<br>
-        8.7 É vedado ao(à) EMPREGADO(A) o uso de telefone celular ou qualquer dispositivo eletrônico pessoal durante o atendimento ao cliente ou enquanto estiver em área operacional da EMPREGADORA, salvo em casos de urgência ou mediante autorização expressa do superior imediato. Fica expressamente proibida a realização de gravações de áudio ou vídeo, fotografias ou qualquer forma de registro do ambiente operacional, de clientes, de colegas ou de informações internas por meio de dispositivos pessoais, independentemente da finalidade alegada. O descumprimento desta cláusula poderá ensejar a adoção de medidas disciplinares, inclusive rescisão por justa causa, nos termos do art. 482 da CLT.<br>
+        8.6 É vedado ao(à) EMPREGADO(A) realizar registros, gravações de áudio ou vídeo, fotografias, cópias ou qualquer forma de reprodução de informações, documentos, sistemas, ambientes internos, ambiente operacional, clientes, colegas ou informações internas da EMPREGADORA, por meio de dispositivos eletrônicos ou quaisquer outros meios, independentemente da finalidade alegada, salvo mediante autorização prévia e expressa.<br>
+        8.7 É vedado ao(à) EMPREGADO(A) o uso de telefone celular ou qualquer dispositivo eletrônico pessoal durante o atendimento ao cliente ou enquanto estiver em área operacional da EMPREGADORA, salvo em casos de urgência ou mediante autorização expressa do superior imediato, observadas, ainda, as disposições previstas no regulamento interno, políticas corporativas e procedimentos operacionais da EMPREGADORA.<br>
         8.8 O(A) EMPREGADO(A) declara ciência de que suas atividades são desempenhadas em ambiente aeroportuário sujeito a rigorosos protocolos de segurança operacional, controle de acesso e proteção patrimonial, comprometendo-se a observar integralmente tais normas e a preservar a confidencialidade de todas as informações sensíveis a que tiver acesso.<br>
         8.9 O dever de sigilo e confidencialidade permanece vigente durante todo o contrato de trabalho e após o seu término, independentemente do motivo da rescisão.<br>
-        8.10 O(A) EMPREGADO(A) compromete-se a não exercer, pelo prazo de 12 (doze) meses contados do término do vínculo empregatício, por conta própria ou em benefício de terceiros, atividade idêntica ou similar à desempenhada na EMPREGADORA, especialmente aquelas voltadas à operação de salas VIP, lounges aeroportuários ou serviços correlatos em aeroportos onde a EMPREGADORA atue ou tenha atuado durante a vigência do contrato. Fica igualmente vedado ao(à) EMPREGADO(A), no mesmo período, captar, aliciar ou manter relacionamento comercial direto com clientes, fornecedores ou parceiros da EMPREGADORA, sob pena de pagamento de indenização por perdas e danos, sem prejuízo das demais medidas legais cabíveis.<br>
+        8.10 O(A) EMPREGADO(A) compromete-se, pelo prazo de 06 (seis) meses contados do término do vínculo empregatício, a não utilizar informações estratégicas, operacionais, comerciais ou confidenciais obtidas em razão das atividades exercidas junto à EMPREGADORA para fins de concorrência desleal ou prejuízo às atividades da empresa, bem como a não exercer atividade concorrencial direta com utilização de know-how, estratégias internas ou informações privilegiadas obtidas durante a vigência do contrato de trabalho. Fica igualmente vedado ao(à) EMPREGADO(A), no mesmo período, captar, aliciar ou manter relacionamento comercial direto com clientes, fornecedores ou parceiros da EMPREGADORA, sob pena de pagamento de indenização por perdas e danos, sem prejuízo das demais medidas legais cabíveis.<br>
         8.11 O descumprimento desta cláusula poderá caracterizar falta grave, nos termos do art. 482, alínea "g", da CLT, sem prejuízo da responsabilização civil pelos danos causados e demais medidas legais cabíveis.</p>
 
         <p><span class="text-bold">CLÁUSULA NONA – DA PRIVACIDADE, TECNOLOGIA E PROPRIEDADE INDUSTRIAL</span><br>
@@ -15585,7 +15587,7 @@ function admContratoHTML(d){
 
         <div class="sig-row">
             <div><div class="sig-line"></div>Empregado: ${nome}</div>
-            <div><div class="sig-line"></div>Empregador: ${uni.nomeFull}<br>Sócia: Rute Aparecida W. Scheliga</div>
+            <div><div class="sig-line"></div>Empregador: ${uni.nomeFull}<br>Sócia: Rute Aparecida Woitechen Scheliga</div>
         </div>
 
         <div style="margin-top:40px;"><p class="text-bold">TESTEMUNHAS:</p></div>
@@ -15595,7 +15597,7 @@ function admContratoHTML(d){
         </div>
 
         <div class="page-break"></div>
-        <div class="text-center text-bold">ACORDO INDIVIDUAL DE BANCO DE HORAS E COMPENSAÇÃO DE JORNADA</div>
+        <div class="text-center text-bold">ACORDO INDIVIDUAL DE COMPENSAÇÃO DE JORNADA</div>
         <div class="spacer"></div>
         <p>Pelo presente instrumento particular, de um lado:</p>
         <p><span class="text-bold">EMPREGADOR:</span> ${uni.sede}</p>
@@ -15603,7 +15605,7 @@ function admContratoHTML(d){
         <p><span class="text-bold">EMPREGADO:</span> ${nome}, portador do CPF inscrito sob n° ${cpf}, portador da Carteira de Trabalho e Previdência Social – CLT DIGITAL, residente e domiciliado(a) na ${end}.</p>
         <p>As partes acima identificadas firmam o presente ACORDO INDIVIDUAL DE BANCO DE HORAS E COMPENSAÇÃO DE JORNADA, que se regerá pelas cláusulas seguintes:</p>
 
-        <p>1. O presente acordo tem por objeto a compensação de jornada e instituição de banco de horas, consoante disposto no art. 59, §2º da CLT e Súmula 85 do TST, permitindo a compensação de horas extraordinárias conforme estabelecido neste instrumento.</p>
+        <p>1. O presente acordo tem por objeto a compensação de jornada e instituição de banco de horas, consoante disposto no art. 59, §2º e §5º, da CLT e Súmula 85 do TST, permitindo a compensação de horas extraordinárias conforme estabelecido neste instrumento.</p>
         <p>2. As horas de trabalho que excederem a jornada diária contratual, limitadas a 2 (duas) horas extras diárias, poderão ser destinadas ao banco de horas para futura compensação, sem incidência imediata do adicional legal, desde que respeitadas as regras deste acordo.</p>
         <p>3. A compensação das horas lançadas em banco de horas será realizada mediante ajuste entre as partes, conforme escala e necessidade operacional da empresa.</p>
         <p>4. A compensação deverá ocorrer dentro do prazo máximo de 6 (seis) meses contados da realização das horas extraordinárias.</p>
@@ -15623,7 +15625,7 @@ function admContratoHTML(d){
 
         <div class="sig-row">
             <div><div class="sig-line"></div>Empregado: ${nome}</div>
-            <div><div class="sig-line"></div>Empregador: ${uni.nomeFull}<br>Sócia: Rute Aparecida W. Scheliga</div>
+            <div><div class="sig-line"></div>Empregador: ${uni.nomeFull}<br>Sócia: Rute Aparecida Woitechen Scheliga</div>
         </div>
     `;
 }
@@ -15668,8 +15670,10 @@ function admAbrirContrato(id){
   /* a data do contrato por prazo indeterminado é o fim da experiência */
   const fimExp = a.admissao ? addDays(a.admissao, s.exp2 === false ? 44 : 89) : '';
   const valores = ja ? Object.assign({}, ja.dados)
-    : { nome:a.nome, cpf:admCpfFmt(a.cpf), endereco:c.f_end || '', funcao:c.f_funcao || a.funcao || '',
+    : { nome:a.nome, cpf:admCpfFmt(a.cpf), nacionalidade:c.f_nacional || '', endereco:c.f_end || '', funcao:c.f_funcao || a.funcao || '',
         salario:(c.f_salario && c.f_salario !== '00,00') ? c.f_salario : '', data:fimExp };
+  /* contrato emitido antes do campo Nacionalidade: completa pela ficha */
+  if(!valores.nacionalidade) valores.nacionalidade = c.f_nacional || '';
   /* a função da ficha vem em caixa alta; o contrato usa a grafia do catálogo */
   const chave = Object.keys(admCatalogo()).find(k => k.trim().toLowerCase() === String(valores.funcao||'').trim().toLowerCase());
   if(chave) valores.funcao = chave;
@@ -15689,6 +15693,7 @@ function admAbrirContrato(id){
           <p id="admPdfCtMsg" class="text-[11px] text-slate-500"></p></div>` },
       { name:'nome', label:'Nome do empregado', req:true, col:'sm:col-span-2' },
       { name:'cpf', label:'CPF', req:true },
+      { name:'nacionalidade', label:'Nacionalidade', req:true, ph:'Ex.: BRASILEIRA', hint:'vem da ficha de admissão' },
       { name:'salario', label:'Salário mensal (R$)', req:true, ph:'Ex.: 2.600,00' },
       { name:'endereco', label:'Endereço residencial', req:true, col:'sm:col-span-2', ph:'Logradouro, número, bairro, cidade - UF' },
       { name:'funcao', label:'Função / cargo', type:'datalist', req:true, col:'sm:col-span-2',
@@ -15718,8 +15723,9 @@ function admAbrirContrato(id){
     onSave: async v => {
       const desc = admDescricaoFuncao(v.funcao);
       if(!desc){ toast('A função "' + v.funcao + '" não tem descrição no catálogo. Escolha uma função da lista.', 'erro'); return; }
-      const maius = x => String(x||'').toLocaleUpperCase('pt-BR');
-      const dados = { uniKey:cu.chave, nome:maius(v.nome), cpf:admCpfFmt(v.cpf), endereco:maius(v.endereco),
+      const maius = x => String(x||'').trim().toLocaleUpperCase('pt-BR');
+      const dados = { uniKey:cu.chave, nome:maius(v.nome), cpf:admCpfFmt(v.cpf), nacionalidade:maius(v.nacionalidade),
+                      endereco:maius(v.endereco),
                       funcao:Object.keys(admCatalogo()).find(k => k.trim().toLowerCase() === v.funcao.trim().toLowerCase()),
                       descricao:desc, salario:v.salario, data:v.data };
       /* gerar não é enviar: a pergunta vem antes de gravar qualquer coisa */
