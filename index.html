@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.09-20dfd5b é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.10-4f819a0 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.09-20dfd5b
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.10-4f819a0
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -3182,6 +3182,7 @@ function go(id){
      exames:viewExames, asos:viewAsos, visitas:viewVisitas, atestados:viewAtestados,
      faturamento:viewFaturamento, documentos:viewDocumentos, backup:viewBackup,
      acessos:viewAcessos, minhaunidade:viewMinhaUnidade, admissoes:viewAdmissoes })[id]();
+  if(id === 'admissoes') admRecarregarLista();
   renderBanner();
   if(window.innerWidth < 1024) fecharSidebar();
   window.scrollTo(0,0);
@@ -14540,6 +14541,25 @@ async function admCarregar(){
         nome:x.nome || '', cpf:x.cpf || '', funcao:x.funcao || '', admissao:x.admissao || '', status:x.status || '' }));
     }catch(e){ console.warn('admCarregar/quadro', e); }
   }
+}
+
+/* Ao entrar em Admissões, busca as fichas de novo no banco: duas pessoas do RH
+   trabalham ao mesmo tempo e a ficha que uma faz tem de aparecer para a outra
+   sem recarregar a página (Jessica, 10/12/2026). A tela abre na hora com o que
+   já tinha; se o banco trouxer algo diferente, a lista é redesenhada — mas só
+   se a pessoa continua na lista, sem ficha nem janela aberta. */
+let _admRecarregando = false;
+function admRecarregarLista(){
+  if(_admRecarregando || !CLOUD_ON || !nuvemLigada() || !(ACESSO.irrestrito || ACESSO.admissao)) return;
+  _admRecarregando = true;
+  const foto = () => JSON.stringify([ADMISSOES, FERIAS, CONTRATOS, DOCS_ADM]);
+  const antes = foto();
+  comLimite(admCarregar(), 10000).catch(e => console.warn('admRecarregarLista', e)).then(() => {
+    _admRecarregando = false;
+    const modal = document.getElementById('modal');
+    if(foto() !== antes && rota === 'admissoes' && !UIAdm.edit && (!modal || modal.classList.contains('hidden')))
+      viewAdmissoes();
+  });
 }
 
 /* chamado uma vez no arranque, depois que o acesso já foi decidido */
