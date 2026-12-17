@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.17-fd6be77 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.17-4d321a1 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.17-fd6be77
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.17-4d321a1
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -14340,10 +14340,12 @@ const ADM_CONTRATO_POR_CNPJ = (() => {
 const ADM_TEMAS = { '57600310':['#B8962E','#8D6E0E'], '22963976':['#7B5E45','#5D4037'],
                     '61812224':['#1B6B4A','#0D4A32'], '61180593':['#9B111E','#6E0D16'] };
 
+/* RH da Advantage, 16/12/2026: saíram 6X1 de 7:20h e 5X2 de 8:48h; entrou
+   5X2 de 8h (40h semanais). Ficha antiga com jornada que saiu continua
+   mostrando a dela, marcada como "jornada antiga". */
 const ADM_REGIMES = [
-  'Regime de Trabalho 6X1 - Jornada de trabalho Flexível de 7:20h - Pausa Refeição de 1 hora',
+  'Regime de Trabalho 5X2 - Jornada de trabalho Flexível de 8:00h por dia - 40h semanais - Pausa Refeição de 1 hora',
   'Regime de Trabalho 12X36 - Jornada de trabalho Flexível de 12h - Pausa Refeição de 1 h',
-  'Regime de Trabalho 5X2 - Jornada de trabalho Flexível de 8:48h - Pausa Refeição de 1 h',
   'Regime de Trabalho 5X2 - Jornada de trabalho Flexível de 4h - Pausa Refeição de 15min',
   'Regime de Trabalho 5X2 - Jornada de trabalho Flexível de 4h - Sem Pausa Refeição',
   'Regime de Trabalho 5X2 - Jornada de trabalho Flexível de 6h - Pausa Refeição de 15min'
@@ -15174,6 +15176,7 @@ function admRenderForm(manterRolagem){
           <div class="rounded-lg border border-slate-200 p-3 space-y-2">
             <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Regime de trabalho</p>
             ${ADM_REGIMES.map(r => radio('r_regime', r, r.replace('Regime de Trabalho ', ''), r === regime)).join('')}
+            ${ADM_REGIMES.indexOf(regime) < 0 ? radio('r_regime', regime, regime.replace('Regime de Trabalho ', '') + ' (jornada antiga)', true) : ''}
           </div>
         </div>`)}
 
