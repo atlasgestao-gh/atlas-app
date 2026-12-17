@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.17-93f2123 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.17-fd6be77 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.17-93f2123
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.17-fd6be77
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -14353,7 +14353,7 @@ const ADM_REGIMES = [
 const ADM_SECOES = [
   { t:'Dados pessoais', c:[
     ['f_nome','Nome completo',4], ['f_nasc','Data de nascimento',2,'date'],
-    ['f_natal','Local de nascimento',2,'','Cidade/Estado'], ['f_nacional','Nacionalidade',2,'','BRASILEIRA'],
+    ['f_natal','Local de nascimento',2,'','Cidade/Estado'], ['f_nacional','Nacionalidade',2,'nacionalidade'],
     ['f_ecivil','Estado civil',2],
     ['f_conjuge','Nome do cônjuge',4], ['f_cel','Celular (DDD)',2],
     ['f_email','E-mail',4], ['f_recado','Tel. fixo ou recado',2] ] },
@@ -14372,7 +14372,26 @@ const ADM_SECOES = [
 /* vêm preenchidos em toda ficha e podem ser editados (Jessica, 30/10/2026);
    campo apagado volta com o padrão na próxima abertura */
 const ADM_TRACO = '---------';
-const ADM_PADROES = { f_passes:'2', f_banco:'ITAÚ', f_ctps_uf:ADM_TRACO, f_ctps_emissao:ADM_TRACO,
+/* nacionalidade: lista de escolha, BRASILEIRA marcada (Jessica, 17/12/2026);
+   "OUTRA" pede para digitar a que não estiver na lista */
+const ADM_NACIONALIDADES = ['BRASILEIRA','ANGOLANA','ARGENTINA','BOLIVIANA','CHILENA','CHINESA','COLOMBIANA','CUBANA',
+  'ESPANHOLA','HAITIANA','ITALIANA','JAPONESA','MOÇAMBICANA','NIGERIANA','PARAGUAIA','PERUANA','PORTUGUESA',
+  'URUGUAIA','VENEZUELANA'];
+function admNacOpcoes(valor){
+  const v = String(valor || '').trim().toLocaleUpperCase('pt-BR');
+  const lista = ADM_NACIONALIDADES.slice();
+  if(v && lista.indexOf(v) < 0) lista.push(v);
+  return lista;
+}
+/* escolheu "OUTRA...": pede o nome, põe na lista e marca */
+function admNacOutra(sel){
+  if(sel.value !== '_outra_'){ sel.dataset.ant = sel.value; return; }
+  const n = String(prompt('Digite a nacionalidade (ex.: FRANCESA):') || '').trim().toLocaleUpperCase('pt-BR');
+  if(!n){ sel.value = sel.dataset.ant || 'BRASILEIRA'; return; }
+  if(![...sel.options].some(o => o.value === n)) sel.querySelector('option[value="_outra_"]').insertAdjacentHTML('beforebegin', `<option value="${esc(n)}">${esc(n)}</option>`);
+  sel.value = n; sel.dataset.ant = n;
+}
+const ADM_PADROES = { f_nacional:'BRASILEIRA', f_passes:'2', f_banco:'ITAÚ', f_ctps_uf:ADM_TRACO, f_ctps_emissao:ADM_TRACO,
   f_cnh:ADM_TRACO, f_ctps_s:ADM_TRACO, f_recado:ADM_TRACO, f_conjuge:ADM_TRACO };
 const ADM_CAMPOS = ['f_funcao','f_salario','f_admissao']
   .concat(...ADM_SECOES.map(s => s.c.map(x => x[0])));
@@ -15042,6 +15061,14 @@ function admCor(el){
 function admCampoHTML(c, valor){
   const [id, rot, larg, tipo, ph] = c;
   const caixa = ADM_SEM_CAIXA_ALTA.indexOf(id) >= 0 ? '' : 'uppercase';
+  if(tipo === 'nacionalidade'){
+    const v = String(valor || 'BRASILEIRA').trim().toLocaleUpperCase('pt-BR');
+    return `<div style="grid-column:span ${larg || 2} / span ${larg || 2}" class="max-sm:!col-span-6">
+    <label class="block text-xs font-medium text-slate-600 mb-1">${esc(rot)}</label>
+    <select id="adm_${id}" onchange="admNacOutra(this);admCor(this)" data-ant="${esc(v)}" class="${ADM_CLS_CAMPO}">
+      ${admNacOpcoes(v).map(n => `<option value="${esc(n)}" ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+      <option value="_outra_">OUTRA (digitar)...</option></select></div>`;
+  }
   return `<div style="grid-column:span ${larg || 2} / span ${larg || 2}" class="max-sm:!col-span-6">
     <label class="block text-xs font-medium text-slate-600 mb-1">${esc(rot)}</label>
     <input id="adm_${id}" type="${tipo || 'text'}" value="${esc(valor || '')}" placeholder="${esc(ph || '')}"
@@ -15476,6 +15503,11 @@ async function admImportarPdf(input){
       const el = document.getElementById('adm_' + id);
       if(!el) return;
       const v = r.campos[id] || ADM_PADROES[id] || '';
+      if(el.tagName === 'SELECT'){
+        const n = String(v).trim().toLocaleUpperCase('pt-BR') || 'BRASILEIRA';
+        if(![...el.options].some(o => o.value === n)) el.querySelector('option[value="_outra_"]').insertAdjacentHTML('beforebegin', `<option value="${esc(n)}">${esc(n)}</option>`);
+        el.value = n; admCor(el); return;
+      }
       el.value = (ADM_SEM_CAIXA_ALTA.indexOf(id) >= 0 || el.type === 'date') ? v : String(v).toLocaleUpperCase('pt-BR');
       admCor(el);
     });
@@ -15917,7 +15949,8 @@ function admAbrirContrato(id){
     : { nome:a.nome, cpf:admCpfFmt(a.cpf), nacionalidade:c.f_nacional || '', endereco:c.f_end || '', funcao:c.f_funcao || a.funcao || '',
         salario:(c.f_salario && c.f_salario !== '00,00') ? c.f_salario : '', data:fimExp };
   /* contrato emitido antes do campo Nacionalidade: completa pela ficha */
-  if(!valores.nacionalidade) valores.nacionalidade = c.f_nacional || '';
+  if(!valores.nacionalidade) valores.nacionalidade = c.f_nacional || 'BRASILEIRA';
+  valores.nacionalidade = String(valores.nacionalidade).trim().toLocaleUpperCase('pt-BR');
   /* a função da ficha vem em caixa alta; o contrato usa a grafia do catálogo */
   const chave = Object.keys(admCatalogo()).find(k => k.trim().toLowerCase() === String(valores.funcao||'').trim().toLowerCase());
   if(chave) valores.funcao = chave;
@@ -15937,7 +15970,8 @@ function admAbrirContrato(id){
           <p id="admPdfCtMsg" class="text-[11px] text-slate-500"></p></div>` },
       { name:'nome', label:'Nome do empregado', req:true, col:'sm:col-span-2' },
       { name:'cpf', label:'CPF', req:true },
-      { name:'nacionalidade', label:'Nacionalidade', req:true, ph:'Ex.: BRASILEIRA', hint:'vem da ficha de admissão' },
+      { name:'nacionalidade', label:'Nacionalidade', type:'select', req:true, hint:'vem da ficha de admissão',
+        options:admNacOpcoes(valores.nacionalidade).map(n => ({ v:n, l:n })) },
       { name:'salario', label:'Salário mensal (R$)', req:true, ph:'Ex.: 2.600,00' },
       { name:'endereco', label:'Endereço residencial', req:true, col:'sm:col-span-2', ph:'Logradouro, número, bairro, cidade - UF' },
       { name:'funcao', label:'Função / cargo', type:'datalist', req:true, col:'sm:col-span-2',
