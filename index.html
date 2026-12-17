@@ -118,9 +118,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.14-0690b50 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.17-93f2123 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.14-0690b50
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.17-93f2123
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -4918,7 +4918,8 @@ function editarEmpresa(id, aposSalvar){
       { name:'grupo', label:'Grupo econômico' },
       { name:'emailNotificacao', label:'E-mail de notificação principal', type:'email', col:'sm:col-span-2' },
       { name:'emailsCopia', label:'E-mails em cópia', col:'sm:col-span-2', hint:'separe por vírgula' },
-      { type:'html', html: logoCampoHTML(e ? e.id : '') }
+      { type:'html', html: logoCampoHTML(e ? e.id : '') },
+      { type:'html', html: assinaturaCampoHTML(e ? e.id : '') }
     ],
     values: e || {},
     onSave: v => {
@@ -16674,6 +16675,103 @@ function logoCampoHTML(empresaId){
 }
 function logoPintar(empresaId){ const c = document.getElementById('logoCampo'); if(c) c.outerHTML = logoCampoHTML(empresaId); }
 
+/* ── assinatura do RH na carta do banco (Jessica, 17/12/2026) ──
+   Fica na mesma tabela do logo (sql/14), na linha "assinatura-rh:<empresa>":
+   só quem faz login lê e só a Atlas grava. NUNCA no código — o app publicado
+   é público e qualquer um copiaria a assinatura. */
+const ASSIN_CHAVE = id => 'assinatura-rh:' + id;
+function assinaturaDaEmpresa(empresaId){ return (empresaId && LOGOS[ASSIN_CHAVE(empresaId)]) || ''; }
+/* foto da assinatura → só a tinta, em fundo transparente, recortada */
+function assinaturaTratar(file){
+  return new Promise((ok, falha) => {
+    const r = new FileReader();
+    r.onerror = () => falha(new Error('não consegui ler o arquivo'));
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = () => falha(new Error('o arquivo não é uma imagem válida'));
+      img.onload = () => {
+        const f0 = Math.min(1, 1400 / img.width, 1400 / img.height);
+        const W = Math.round(img.width * f0), H = Math.round(img.height * f0);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
+        const px = g.getImageData(0, 0, W, H), d = px.data;
+        /* o papel é o tom mais comum; tinta é o que fica bem mais escuro que ele */
+        const lum = new Uint8Array(W * H), hist = new Array(256).fill(0);
+        for(let i = 0; i < W * H; i++){
+          const l = Math.round(0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]);
+          lum[i] = l; hist[l]++;
+        }
+        let acc = 0, papel = 255;
+        for(let l = 255; l >= 0; l--){ acc += hist[l]; if(acc >= W * H * 0.5){ papel = l; break; } }
+        const tinta = Math.max(20, papel - 55), cheia = Math.max(0, tinta - 35);
+        let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){
+          const i = y * W + x, l = lum[i];
+          const a = l >= tinta ? 0 : l <= cheia ? 255 : Math.round(255 * Math.sqrt((tinta - l) / (tinta - cheia)));
+          d[i*4] = 12; d[i*4+1] = 20; d[i*4+2] = 60; d[i*4+3] = a;
+          if(a > 60){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+        }
+        if(x1 < 0){ falha(new Error('não achei a assinatura na imagem — tente uma foto com mais contraste')); return; }
+        g.clearRect(0, 0, W, H); g.putImageData(px, 0, 0);
+        const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m);
+        x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1, f = Math.min(1, 700 / cw, 420 / ch);
+        const o = document.createElement('canvas');
+        o.width = Math.round(cw * f); o.height = Math.round(ch * f);
+        o.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, o.width, o.height);
+        ok(o.toDataURL('image/png'));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+async function assinaturaEnviar(empresaId, input){
+  const file = input.files && input.files[0]; if(!file) return;
+  if(!/^image\//.test(file.type)){ toast('Escolha uma imagem (foto ou PNG da assinatura).', 'erro'); input.value = ''; return; }
+  let url;
+  try{ url = await assinaturaTratar(file); }catch(e){ toast(e.message, 'erro'); input.value = ''; return; }
+  if(nuvemLigada()){
+    const { error } = await sb.from('atlas_empresa_logo').upsert({ empresa_id:ASSIN_CHAVE(empresaId), nome:'assinatura-rh.png', conteudo:url,
+      atualizado_por:String(SESSAO.email||'').toLowerCase(), atualizado_em:new Date().toISOString() });
+    if(error){ toast('Não consegui gravar a assinatura: ' + error.message, 'erro'); return; }
+  }
+  LOGOS[ASSIN_CHAVE(empresaId)] = url;
+  assinaturaPintar(empresaId);
+  toast('Assinatura gravada. A carta de abertura de conta desta empresa já sai assinada.');
+}
+async function assinaturaRemover(empresaId){
+  if(!confirm('Remover a assinatura do RH desta empresa? A carta do banco volta a sair sem assinatura.')) return;
+  if(nuvemLigada()){
+    const { error } = await sb.from('atlas_empresa_logo').delete().eq('empresa_id', ASSIN_CHAVE(empresaId));
+    if(error){ toast('Não consegui remover: ' + error.message, 'erro'); return; }
+  }
+  delete LOGOS[ASSIN_CHAVE(empresaId)];
+  assinaturaPintar(empresaId);
+  toast('Assinatura removida.');
+}
+function assinaturaCampoHTML(empresaId){
+  const url = assinaturaDaEmpresa(empresaId);
+  return `<div class="sm:col-span-2" id="assinaturaCampo">
+    <label class="block text-xs font-medium text-slate-600 mb-1">Assinatura do RH (carta de abertura de conta)</label>
+    ${!empresaId ? '<p class="text-xs text-slate-400">Salve a empresa primeiro; depois a assinatura pode ser enviada aqui.</p>' : `
+    <div class="flex items-center gap-4 border border-slate-300 rounded-lg p-3">
+      <div class="w-40 h-20 rounded bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+        ${url ? `<img src="${url}" alt="" class="max-w-full max-h-full object-contain">` : '<span class="text-[11px] text-slate-400">sem assinatura</span>'}</div>
+      <div class="space-y-1.5">
+        <label class="inline-block px-3 py-1.5 rounded-lg text-xs bg-accent text-white hover:bg-blue-700 cursor-pointer">
+          <i class="fa-solid fa-signature mr-1"></i>${url ? 'Trocar assinatura' : 'Enviar assinatura'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="assinaturaEnviar('${esc(empresaId)}', this)"></label>
+        ${url ? `<button type="button" onclick="assinaturaRemover('${esc(empresaId)}')" class="block text-xs text-slate-500 hover:text-danger">
+          <i class="fa-solid fa-trash mr-1"></i>Remover assinatura</button>` : ''}
+        <p class="text-[11px] text-slate-400">Pode ser foto da assinatura no papel: o fundo é tirado sozinho.</p>
+      </div>
+    </div>`}
+  </div>`;
+}
+function assinaturaPintar(empresaId){ const c = document.getElementById('assinaturaCampo'); if(c) c.outerHTML = assinaturaCampoHTML(empresaId); }
+
 let DOCS_ADM = [];
 const UIDocAdm = { q:'', tipo:'' };
 let _docAdmPessoas = [], _docAdmGravando = false;
@@ -16691,6 +16789,7 @@ function docAdmEmpresa(unidadeId){
     endereco: k ? k.sede.replace(/^.*?com sede na\s*/i, '') : '',
     local:    k ? k.local : [u.cidade, u.uf].filter(Boolean).join('/'),
     logo:     logoDaEmpresa(u.empresaId),
+    assinatura: assinaturaDaEmpresa(u.empresaId),
     cor:      (ADM_TEMAS[raiz] || ['#546E7A','#37474F'])[0]
   };
 }
@@ -16896,7 +16995,7 @@ function docAdmCorpoConta(d){
       <p class="j">Escolhemos o Itaú como nosso parceiro para o processamento do pagamento do seu salário.</p>
       <p class="j">Conforme determinam as Resoluções nº 3.402 e 3.424/06, do Conselho Monetário Nacional, seu salário será creditado em uma conta de registro, denominada ‘conta salário’, que não é movimentável por cheque, não admite créditos de outras naturezas que não salariais e possui serviços limitados.</p>
       <p class="j">Você também poderá aproveitar as vantagens de ter uma CONTA CORRENTE e transferir automaticamente o seu salário, possibilitando assim fazer uso de diversos outros serviços e condições diferenciadas oferecidas pelo Itaú, que acreditamos que tenham um valor diferenciado para você. Para conhecer as vantagens de uma conta corrente compareça a uma agência até a data da sua admissão e apresente o original e uma cópia simples (frente e verso) dos documentos abaixo indicados:</p>
-      <ul class="j" style="margin:0 0 10px 18px;padding:0">
+      <ul class="j" style="margin:0 0 7px 18px;padding:0">
         <li>Esta carta;</li>
         <li>Documento de identidade com foto;</li>
         <li>CPF – Cadastro de Pessoa Física;</li>
@@ -16904,14 +17003,15 @@ function docAdmCorpoConta(d){
         <li>Se casado (a), apresentar nome completo do cônjuge, número do CPF, data de nascimento e data do casamento.</li>
       </ul>
       <p class="j">Se a sua opção for apenas pela utilização da conta salário, você poderá realizar a portabilidade de salário para outra instituição ou utilizar o cartão de débito, fornecido sem custo*, para os serviços mensais gratuitos** disponíveis para a conta salário. Procure a agência Itaú de sua conveniência e fale com o gerente que está apto a orientá-lo e a prestar todas as informações necessárias para a movimentação da sua conta.</p>
-      <p class="j" style="margin-top:16px"><b>Dados do Funcionário:</b><br>
+      <p class="j" style="margin-top:10px"><b>Dados do Funcionário:</b><br>
         Declaramos que o(a) Sr.(a) ${lin(d.nome, 30)}, portador(a) do CPF ${lin(d.cpf, 14)}, residente e domiciliado(a) na
         ${lin(d.endereco, 40)}, para exercer o cargo de ${lin(d.funcao, 16)}, com salário nominal mensal de
         ${d.salario ? '<b>R$ ' + esc(String(d.salario).replace(/^R\$\s*/i, '')) + '</b>' : 'R$' + '_'.repeat(10)}.</p>
       ${d.rhContatos ? `<p class="j">Responsável de RH: ${esc(d.rhContatos).replace(/\n/g, '<br>')}</p>` : ''}
-      <p style="margin:12px 0 0"><b>EMPRESA</b> ${esc(empresa)}<br>CNPJ - ${esc(cnpj)}</p>
-      <div style="margin-top:44px;width:340px">
-        <div style="border-top:1px solid #000;padding-top:5px">${d.rhAssina ? esc(d.rhAssina) + '<br>' : ''}Recursos Humanos (Assinatura do responsável pelo RH)</div>
+      <p style="margin:8px 0 0"><b>EMPRESA</b> ${esc(empresa)}<br>CNPJ - ${esc(cnpj)}</p>
+      <div class="assin">
+        ${d.assinaturaImg ? `<img src="${d.assinaturaImg}" alt="">` : ''}
+        <div style="border-top:1px solid #000;padding-top:4px">${d.rhAssina ? esc(d.rhAssina) + '<br>' : ''}Recursos Humanos (Assinatura do responsável pelo RH)</div>
       </div>
       <p class="nota">*Exceto nos casos de pedidos de reposição formulados pelo cliente decorrentes de perda, roubo, danificação ou outros motivos não imputáveis ao Banco. ** Serviços gratuitos: duas consultas ao saldo de sua conta, dois extratos dos últimos 30 dias, um DOC/TED pelo valor total do crédito e cinco saques (por evento de crédito). A utilização acima desses limites ou de quaisquer outros serviços estará sujeita à cobrança de tarifas.</p>
       <div class="banco">
@@ -16931,12 +17031,14 @@ function docAdmDoc(reg, previa){
   const rod = !timbrado ? '' : `<div class="rod" style="border-color:${e.cor}">
       ${esc(empresa)}${cnpj ? ' · CNPJ ' + esc(cnpj) : ''}${e.endereco ? '<br>' + esc(e.endereco) : ''}</div>`;
 
-  const corpo = DOCADM_MODELOS[reg.tipo] ? DOCADM_MODELOS[reg.tipo].corpo(Object.assign({}, d, { empresa, cnpj })) : '';
+  const corpo = DOCADM_MODELOS[reg.tipo] ? DOCADM_MODELOS[reg.tipo].corpo(Object.assign({}, d, { empresa, cnpj, assinaturaImg:e.assinatura })) : '';
+  /* a carta do banco cabe numa folha só (Jessica, 17/12/2026) */
+  const compacta = reg.tipo === 'CONTA_SALARIO';
 
   const titulo = DOCADM_TIPO[reg.tipo] + ' - ' + (reg.nome || '');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
   <style>
-    @page { size:A4; margin:14mm 18mm ${timbrado ? '24mm' : '16mm'}; }
+    @page { size:A4; margin:${compacta ? '10mm 16mm' : '14mm 18mm'} ${timbrado ? (compacta ? '18mm' : '24mm') : (compacta ? '10mm' : '16mm')}; }
     * { box-sizing:border-box; }
     body { margin:0; background:#fff; font-family:Arial, sans-serif; font-size:11pt; color:#000; line-height:1.45; }
     .j { text-align:justify; margin:0 0 9px; }
@@ -16948,6 +17050,17 @@ function docAdmDoc(reg, previa){
     .banco p { margin:0 0 8px; }
     .banco .campo { display:flex; gap:6px; } .banco .campo span { flex:1; border-bottom:1px solid #000; }
     .barra { text-align:center; margin:0 0 14px; }
+    .assin { margin-top:30px; width:340px; page-break-inside:avoid; }
+    .assin img { display:block; height:92px; max-width:300px; object-fit:contain; margin:0 0 -14px 30px; }
+    .compacta { font-size:10pt; line-height:1.3; }
+    .compacta .j { margin:0 0 6px; }
+    .compacta .cab { margin-bottom:12px; padding-bottom:6px; } .compacta .cab img { height:60px; }
+    .compacta .assin { margin-top:30px; }
+    .compacta .assin:has(img) { margin-top:4px; }
+    @media screen { .folha.compacta { padding:10mm 16mm; } }
+    .compacta .nota { margin:12px 0 0; font-size:7.5pt; }
+    .compacta .banco { margin-top:10px; padding:8px 12px; } .compacta .banco p { margin:0 0 6px; }
+    .compacta .rod { bottom:6mm; }
     .previa { text-align:center; margin:0 auto 14px; max-width:210mm; padding:8px; border-radius:8px; background:#fef3c7; color:#92400e; font-size:12px; font-weight:bold; }
     @media print { .previa { display:none; } }
     .barra button { padding:9px 18px; border:0; border-radius:8px; background:#37474F; color:#fff; font-size:13px; cursor:pointer; }
@@ -16958,7 +17071,7 @@ function docAdmDoc(reg, previa){
   </style></head><body>
   ${previa ? '<div class="previa">PRÉVIA — este documento ainda não foi emitido e a gerente não o vê.</div>'
            : '<div class="barra"><button onclick="window.print()">Imprimir / salvar em PDF</button></div>'}
-  <div class="folha">${cab}${corpo}${rod}</div></body></html>`;
+  <div class="folha${compacta ? ' compacta' : ''}">${cab}${corpo}${rod}</div></body></html>`;
 }
 
 /* ───── as grades ───── */
