@@ -62,6 +62,13 @@ tailwind.config = {
   #main table td, #main table th { word-break: normal; overflow-wrap: break-word; hyphens: manual; vertical-align: middle; }
   /* cabeçalhos centralizados (quebram só entre palavras) */
   #main table thead th { text-align: center !important; vertical-align: middle; }
+  /* tela da gerente: título da coluna em cima do conteúdo dela, e a grade
+     começando na mesma linha do título do quadro (Jessica, 23/12/2026) */
+  #abaGer table thead th { text-align: left !important; }
+  #abaGer table thead th.text-right { text-align: right !important; }
+  #main #abaGer table.data tr > :first-child { padding-left: 1.25rem; }
+  #main #abaGer table.data tr > :last-child { padding-right: 1.25rem; }
+  #main #abaGer table td.no-print:last-child { text-align: right !important; }
   /* coluna de ações (botões) centralizada */
   #main table td.no-print:last-child { text-align: center !important; white-space: nowrap; }
   #main table td.no-print:last-child > .flex { justify-content: center; }
@@ -118,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.21-b69e91c é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-a474eb2 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.21-b69e91c
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-a474eb2
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -2613,6 +2620,28 @@ function recusaNova(s){
   return d !== null && d <= DIAS_RECUSA_NOVA;
 }
 
+/* ── tipos de ASO que a gerente pode pedir, por unidade (Jessica, 23/12/2026) ──
+   Fica em u.asoTiposGerente, marcado no cadastro da unidade. Sem o campo, vale
+   tudo (como sempre foi); lista vazia = a gerente não pede exame. Só limita a
+   gerente: o RH e a Atlas continuam pedindo qualquer tipo. */
+function tiposDaGerente(unidadeId){
+  const u = DB.unidades.find(x => x.id === unidadeId);
+  const todos = Object.keys(TIPOS);
+  return u && Array.isArray(u.asoTiposGerente) ? todos.filter(t => u.asoTiposGerente.indexOf(t) >= 0) : todos;
+}
+function tiposGerenteLimitados(u){ return Array.isArray(u.asoTiposGerente) && tiposDaGerente(u.id).length < Object.keys(TIPOS).length; }
+function tiposGerenteTexto(u){ return tiposDaGerente(u.id).map(t => TIPOS[t]).join(', ') || 'nenhum'; }
+
+/* o que a gerente lê: depois de atendido, vale a situação do EXAME. O pedido
+   continua "agendado" no banco mesmo com o exame já feito, e a tela dizia
+   "Exame aberto" para exame realizado. */
+function situacaoDoPedido(s, em){
+  if(s.status !== 'agendado' && s.status !== 'vinculado') return SIT_PEDIDO[s.status] || SIT_PEDIDO.aberto;
+  if(!em) return { l:'Atendido pela Atlas', c:'bg-slate-100 text-slate-600' };
+  const l = { SOLICITADO:'Exame solicitado', AGENDADO:'Exame agendado', REALIZADO:'Exame realizado',
+              NAO_COMPARECEU:'Não compareceu', CANCELADO:'Exame cancelado' }[em.status] || FLUXO_LABEL[em.status] || em.status;
+  return { l, c:corFluxo(em.status) };
+}
 const SIT_PEDIDO = {
   aberto:    { l:'Aguardando a Atlas', c:'bg-indigo-100 text-indigo-700' },
   agendado:  { l:'Exame aberto',        c:'bg-emerald-100 text-emerald-700' },
@@ -2671,9 +2700,11 @@ function gerPedidos(){
   const meus = pedidosDaGerente().filter(s => s.status !== 'recusado')
     .sort((a,b) => (b.pedidoEm||'').localeCompare(a.pedidoEm||''));
   const novasRecusas = pedidosRecusados().filter(recusaNova);
+  const cancelavel = s => s.status === 'aberto' && meuPedido(s);
+  const temCancelar = meus.some(cancelavel);      /* sem nada a cancelar, a coluna vazia some */
   const linhas = meus.map(s => {
-    const sit = SIT_PEDIDO[s.status] || SIT_PEDIDO.aberto;
     const em = s.emissaoId ? DB.emissoes.find(e => e.id === s.emissaoId) : null;
+    const sit = situacaoDoPedido(s, em), dataEx = em && em.status !== 'CANCELADO' ? (em.dataClinico || em.dataLab) : '';
     return `<tr class="hover:bg-slate-50 align-top">
       <td class="px-4 py-3 font-medium text-slate-700">${esc(s.nome)}
         ${!s.colaboradorId ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">novo</span>' : ''}</td>
@@ -2681,12 +2712,11 @@ function gerPedidos(){
       <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${esc(fmtDate((s.pedidoEm||'').slice(0,10)))}
         ${!meuPedido(s) ? `<div class="text-[11px] text-slate-400">${esc(s.pedidoPor||'')}</div>` : ''}</td>
       <td class="px-4 py-3">${badge(sit.l, sit.c)}
-        ${em ? `<div class="text-[11px] text-slate-500 mt-1">exame: ${esc(FLUXO_LABEL[em.status]||em.status)}${
-          em.dataClinico ? ' · ' + esc(fmtDate(em.dataClinico)) : ''}</div>` : ''}</td>
-      <td class="px-4 py-3 text-right whitespace-nowrap no-print">
-        ${s.status === 'aberto' && meuPedido(s)
+        ${dataEx ? `<span class="text-xs text-slate-500 ml-1 whitespace-nowrap">${esc(fmtDate(dataEx))}</span>` : ''}</td>
+      ${!temCancelar ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap no-print">
+        ${cancelavel(s)
           ? `<button onclick="cancelarPedido('${s.id}')" class="px-2.5 py-1.5 rounded-lg text-xs bg-white border border-slate-300 text-slate-600 hover:bg-slate-50">
-               <i class="fa-solid fa-xmark mr-1"></i>Cancelar</button>` : ''}</td>
+               <i class="fa-solid fa-xmark mr-1"></i>Cancelar</button>` : ''}</td>`}
     </tr>`;
   }).join('');
   $('#abaGer').innerHTML = `
@@ -2705,7 +2735,9 @@ function gerPedidos(){
           Ver os motivos</button>
       </div>` : ''}
       <div class="flex justify-end no-print">
-        ${!atlasAcompanha(unidadeGer()) ? seloForaAtlas() : `<button onclick="pedirExame()" class="px-4 py-2 rounded-lg text-sm bg-accent text-white hover:bg-blue-700">
+        ${!atlasAcompanha(unidadeGer()) ? seloForaAtlas()
+          : !tiposDaGerente(unidadeGer()).length ? badge('Os exames desta unidade são pedidos pelo RH', 'bg-slate-200 text-slate-600')
+          : `<button onclick="pedirExame()" class="px-4 py-2 rounded-lg text-sm bg-accent text-white hover:bg-blue-700">
           <i class="fa-solid fa-plus mr-1"></i>Pedir exame</button>`}
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -2718,7 +2750,7 @@ function gerPedidos(){
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
             <tr><th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Exame</th>
                 <th class="px-4 py-3">Pedido em</th><th class="px-4 py-3">Situação</th>
-                <th class="px-4 py-3 no-print"></th></tr></thead>
+                ${temCancelar ? '<th class="px-4 py-3 no-print"></th>' : ''}</tr></thead>
           <tbody class="divide-y divide-slate-100">
             ${meus.length ? linhas : vazio('Você ainda não pediu nenhum exame.')}
           </tbody></table></div>
@@ -2960,7 +2992,9 @@ function pedirExame(){
   if(!atlasAcompanha(uniAtual)){ toast('Os ASOs desta unidade não são acompanhados pela Atlas.', 'alerta'); return; }
   const gente = colabsDaGerente().slice().sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
   const unis = uniAtual ? [{ v:uniAtual, l:uniNome(uniAtual) }] : [];
-  const tipos = Object.keys(TIPOS).map(t => ({ v:t, l:TIPOS[t] }));
+  const liberados = tiposDaGerente(uniAtual);
+  if(!liberados.length){ toast('Os exames desta unidade são pedidos pelo RH.', 'alerta'); return; }
+  const tipos = liberados.map(t => ({ v:t, l:TIPOS[t] }));
   openForm({
     title: unidadesDaGerente().length > 1 ? 'Pedir exame — ' + uniNome(uniAtual) : 'Pedir exame',
     largura: 'max-w-2xl',
@@ -2989,7 +3023,7 @@ function pedirExame(){
       { name:'observacao', label:'Alguma observação?', type:'textarea', col:'sm:col-span-2',
         ph:'Ex.: entra dia 05, precisa do exame antes.' }
     ],
-    values: { tipoExame:'PERIODICO', unidadeId: unis.length === 1 ? unis[0].v : '' },
+    values: { tipoExame: liberados.indexOf('PERIODICO') >= 0 ? 'PERIODICO' : liberados[0], unidadeId: unis.length === 1 ? unis[0].v : '' },
     afterRender: form => {
       const mostrar = (nomes, sim) => nomes.forEach(n => {
         const el = form.querySelector('[data-campo="' + n + '"]');
@@ -4681,6 +4715,7 @@ function abaUnidades(){
                       title="Carteirinha sanitária exigida em: ${esc((u.carteirinhaFuncoes||[]).join(', '))}"><i class="fa-solid fa-id-card mr-0.5"></i>carteirinha (${u.carteirinhaFuncoes.length})</span>` : ''}
                     ${(u.asoValidades||[]).length ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700"
                       title="Validade do ASO diferente de 12 meses: ${esc((u.asoValidades||[]).map(r => r.funcao + ' (' + r.meses + ' m)').join(', '))}"><i class="fa-solid fa-rotate mr-0.5"></i>validade própria (${u.asoValidades.length})</span>` : ''}</p>
+                  ${tiposGerenteLimitados(u) ? `<p class="text-[11px] text-amber-700">Gerente pede: ${esc(tiposGerenteTexto(u))}</p>` : ''}
                   <p class="text-[11px] text-slate-500">${esc(u.sigla)} · ${esc(u.cidade||'—')}${u.uf?' / '+esc(u.uf):''}</p>
                 </td>
                 <td class="px-4 py-3 text-xs text-slate-600">${esc((emp(u.empresaId)||{}).nome||'—')}</td>
@@ -5082,6 +5117,10 @@ function editarUnidade(id, prefill){
       { type:'html', name:'acompanhaDica', html:`<p class="sm:col-span-2 text-[11px] text-slate-500 -mt-3">
         Desmarcada, a unidade segue normal em Admissões (ficha, contrato, experiência e férias), mas sai do
         acompanhamento de ASOs, dos alertas de laudo e dos botões de pedir exame. Nada é apagado.</p>` },
+      { name:'asoTiposGerente', label:'Tipos de ASO que a gerente desta unidade pode pedir', type:'multi',
+        col:'sm:col-span-2', options: Object.keys(TIPOS).map(t => ({ v:t, l:TIPOS[t] })),
+        hint:'vale só para a gerente — o RH e a Atlas continuam pedindo qualquer tipo. Nenhum marcado: a gerente não pede exame' },
+      { name:'asoTiposTodas', label:'Aplicar estes tipos também às outras unidades da mesma empresa', type:'checkbox' },
       { name:'aliases', label:'Apelidos usados nas planilhas', hint:'separe por vírgula', col:'sm:col-span-2' },
       { name:'carteirinhaFuncoes', label:'Funções que exigem carteirinha sanitária nesta unidade', type:'multi',
         col:'sm:col-span-2', options: funcoesCanonicasCadastradas(),
@@ -5102,7 +5141,7 @@ function editarUnidade(id, prefill){
           <p class="text-[11px] text-slate-400 mt-1">Colunas reconhecidas: NOME, CPF, FUNÇÃO, ÚLTIMO EXAME, VENCIMENTO, STATUS etc. Você confere a prévia antes de gravar.</p>
         </div>` }
     ],
-    values: Object.assign({ acompanha: !(u && u.foraAtlas) },
+    values: Object.assign({ acompanha: !(u && u.foraAtlas), asoTiposGerente: Object.keys(TIPOS) },
       prefill || Object.assign({}, u, { aliases: (u && u.aliases || []).join(', ') })),
     afterRender: () => {
       _planilhaUnidade = null;
@@ -5114,6 +5153,7 @@ function editarUnidade(id, prefill){
         aliases: v.aliases ? v.aliases.split(',').map(s => s.trim()).filter(Boolean) : [],
         carteirinhaFuncoes: v.carteirinhaFuncoes || [],
         asoValidades: lerValidadesAso(),
+        asoTiposGerente: v.asoTiposGerente || [],
         clinicaId: v.clinicaId
       };
       if(u && !u.foraAtlas && !v.acompanha && !confirmarSairDaAtlas(u)) return;
@@ -5122,10 +5162,13 @@ function editarUnidade(id, prefill){
       if(u) Object.assign(u, dados);
       else { alvo = Object.assign({ id: uid('un'), aba:'' }, dados); DB.unidades.push(alvo); }
       _unidadeEditId = null;
+      const irmas = v.asoTiposTodas && alvo.empresaId
+        ? DB.unidades.filter(x => x.id !== alvo.id && x.empresaId === alvo.empresaId) : [];
+      irmas.forEach(x => { x.asoTiposGerente = dados.asoTiposGerente.slice(); });
       /* a lista de 6 meses mudou: recalcula o vencimento de quem é da unidade */
       const recalc = DB.colaboradores.filter(c => c.unidadeId === alvo.id && ajustarValidadeAso(c)).length;
       save(); closeModal(); viewEmpresas();
-      toast('Unidade salva.' + (recalc ? ' Vencimento do ASO recalculado para ' + recalc + ' colaborador(es).' : ''));
+      toast('Unidade salva.' + (irmas.length ? ' Tipos de ASO da gerente aplicados a mais ' + irmas.length + ' unidade(s) da empresa.' : '') + (recalc ? ' Vencimento do ASO recalculado para ' + recalc + ' colaborador(es).' : ''));
       /* se veio planilha junto, abre a prévia de importação já apontando para esta unidade */
       if(_planilhaUnidade){
         const f = _planilhaUnidade; _planilhaUnidade = null;
@@ -5143,6 +5186,9 @@ function novaEmpresaInline(){
     if(form && form.elements[n]) stash[n] = form.elements[n].value;
   });
   if(form && form.elements['acompanha']) stash.acompanha = form.elements['acompanha'].checked;
+  if(form) ['asoTiposGerente','carteirinhaFuncoes'].forEach(n => {
+    stash[n] = [...form.querySelectorAll('input[name="' + n + '"]:checked')].map(x => x.value);
+  });
   const idUnidade = _unidadeEditId;
   editarEmpresa(null, nova => {
     stash.empresaId = nova.id;
@@ -5165,6 +5211,7 @@ function detalheUnidade(id){
       <div>
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Dados cadastrais</p>
         ${linha('Acompanhamento', u.foraAtlas ? 'Só RH (ASOs e laudos fora da Atlas)' : 'ASOs e laudos com a Atlas')}
+        ${linha('Gerente pode pedir', esc(tiposGerenteTexto(u)))}
         ${linha('Empresa matriz', esc(e ? e.nome : '—'))}
         ${linha('Razão social', esc(e ? e.razaoSocial : '—'))}
         ${linha('CNPJ da unidade', esc(u.cnpj))}
