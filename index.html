@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-65c9266 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-1ccceb9 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-65c9266
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-1ccceb9
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -2950,6 +2950,24 @@ function gerBlocoDemissional(){
     </div>`}
   </div>`;
 }
+/* Exames REALIZADOS da unidade por tipo de ASO, todos os tipos, sem nomes
+   (Jessica, 23/12/2026). Conta pelos exames e não pelos ASOs: neles o tipo está
+   sempre preenchido. Barras em HTML: o número vai escrito, sem depender de mouse. */
+function gerBlocoTiposAso(){
+  const n = {}; Object.keys(TIPOS).forEach(t => { n[t] = 0; });
+  DB.emissoes.forEach(e => { if(e.status === 'REALIZADO' && daUnidadeGer(e.unidadeId) && e.tipoExame in n) n[e.tipoExame]++; });
+  const tipos = Object.keys(n).sort((a,b) => n[b] - n[a]);
+  const total = tipos.reduce((s,t) => s + n[t], 0), maior = Math.max(1, ...tipos.map(t => n[t]));
+  return `<div class="bg-white rounded-xl border border-slate-200 p-5">
+    <h3 class="font-semibold text-sm text-slate-700"><i class="fa-solid fa-chart-bar text-accent mr-2"></i>Exames realizados por tipo de ASO</h3>
+    <p class="text-[11px] text-slate-500 mt-1">${total} exame(s) realizado(s) nesta unidade, desde o início dos registros</p>
+    <div class="space-y-3 mt-5">${tipos.map(t => `
+      <div class="flex items-center gap-3 text-sm">
+        <span class="w-36 shrink-0 text-xs text-slate-600">${esc(TIPOS[t])}</span>
+        <span class="flex-1 h-4 rounded bg-slate-100 overflow-hidden"><span class="block h-full rounded" style="width:${n[t] / maior * 100}%;background:${PALETA.avencer}"></span></span>
+        <b class="w-8 shrink-0 text-right text-slate-800">${n[t]}</b></div>`).join('')}</div>
+  </div>`;
+}
 function gerGraficoDemissional(){
   if(charts.gerDem){ charts.gerDem.destroy(); delete charts.gerDem; }
   const cv = document.getElementById('chartGerDem'); if(!cv) return;
@@ -3015,7 +3033,7 @@ function gerEstatisticas(){
         <b>${st.sem} colaborador(es) ativos sem nenhum ASO registrado.</b>
         Peça o exame na aba Pedidos, ou fale com a Atlas se achar que está errado.</div>` : ''}
 
-      ${acomp ? gerBlocoDemissional() : ''}
+      ${acomp ? `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">${gerBlocoTiposAso()}${gerBlocoDemissional()}</div>` : ''}
 
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
@@ -15089,6 +15107,13 @@ function admSituacao(a){
   return b.join(' ');
 }
 
+/* quem abriu a ficha: duas pessoas do RH trabalham na mesma lista */
+function admFeitaPor(a){
+  if(!a.criadoPor) return '';
+  const n = String(a.criadoPor).split('@')[0].replace(/[._]+/g, ' ').replace(/(^|\s)\S/g, x => x.toLocaleUpperCase('pt-BR'));
+  return `<div class="text-[11px] text-slate-400 font-normal" title="${esc(a.criadoPor)}">feita por ${esc(n)}${
+    a.criadoEm ? ' em ' + fmtDate(String(a.criadoEm).slice(0,10)) : ''}</div>`;
+}
 function admFichas(){
   const q = norm(UIAdm.q), qd = cpfDigitos(UIAdm.q);
   const lista = ADMISSOES.filter(a => {
@@ -15104,7 +15129,8 @@ function admFichas(){
     const cs = admCancelStatus(a);
     return `<tr class="hover:bg-slate-50 align-top">
       <td class="px-4 py-3 font-medium text-slate-700 min-w-[11rem]">${esc(a.nome || '—')}
-        <div class="text-[11px] text-slate-500 font-normal">${esc(a.funcao || 'sem função')}</div></td>
+        <div class="text-[11px] text-slate-500 font-normal">${esc(a.funcao || 'sem função')}</div>
+        ${admFeitaPor(a)}</td>
       <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${esc(admCpfFmt(a.cpf))}</td>
       <td class="px-4 py-3 text-xs text-slate-600 min-w-[9rem]">${esc(admUniNome(a.unidadeId))}</td>
       <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${a.admissao ? fmtDate(a.admissao) : '—'}</td>
@@ -15351,6 +15377,31 @@ function admColetar(){
            radios, deps, depRaw:(document.getElementById('adm_dep_raw')||{}).value || '' };
 }
 
+/* CPF diferente numa ficha já salva (Jessica, 23/12/2026): em 07/12 quatro
+   pessoas foram feitas em cima da mesma ficha e cada uma apagou a anterior.
+   Fechar a janela sem escolher não grava nada. */
+let _admCpfResp = null;
+function admCpfResponder(r){ closeModal(); const f = _admCpfResp; _admCpfResp = null; if(f) f(r); }
+function admPerguntarCpf(a, novo){
+  if(_admCpfResp) _admCpfResp('');
+  const quem = (rot, nome, cpf) => `<div class="rounded-lg border border-slate-200 px-3 py-2">
+    <p class="text-[11px] uppercase tracking-wide text-slate-500">${rot}</p>
+    <p class="font-medium text-slate-800">${esc(nome || '—')}</p><p class="text-xs text-slate-500">CPF ${esc(admCpfFmt(cpf))}</p></div>`;
+  openInfo('O CPF desta ficha mudou', `
+    <div class="space-y-4 text-sm text-slate-700">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${quem('Ficha que está salva', a.nome, a.cpf)}${quem('O que você digitou agora', novo.f_nome, novo.f_cpf)}</div>
+      <p><b>É outra pessoa?</b> Salve como ficha nova: a de ${esc(a.nome || 'antes')} continua guardada.</p>
+      <p class="text-xs text-slate-500">Escolha "Corrigir" só se for a mesma pessoa e o CPF estava errado.
+        Nesse caso, os dados salvos antes são substituídos e não dá para recuperar.</p>
+    </div>`, 'max-w-xl');
+  $('#modalFoot').innerHTML = `
+    <button onclick="admCpfResponder('')" class="px-4 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100 mr-auto">Voltar</button>
+    <button onclick="admCpfResponder('corrigir')" class="px-4 py-2 rounded-lg text-sm border border-slate-300 text-slate-700 hover:bg-slate-50">Corrigir esta ficha</button>
+    <button onclick="admCpfResponder('nova')" class="px-4 py-2 rounded-lg text-sm bg-accent text-white hover:bg-blue-700">
+      <i class="fa-solid fa-plus mr-1"></i>Outra pessoa: ficha nova</button>`;
+  return new Promise(ok => { _admCpfResp = ok; });
+}
 async function admSalvarForm(depois){
   const v = admColetar();
   if(!v.unidadeId){ toast('Selecione a unidade de trabalho.', 'erro'); document.getElementById('adm_unidade').focus(); return; }
@@ -15360,6 +15411,11 @@ async function admSalvarForm(depois){
                document.getElementById('adm_f_cpf').focus(); return; }
   v.campos.f_cpf = admCpfFmt(v.campos.f_cpf);
   let a = UIAdm.edit.id ? admissao(UIAdm.edit.id) : null;
+  if(a && a.cpf && cpfDigitos(a.cpf) !== cpfDigitos(v.campos.f_cpf)){
+    const r = await admPerguntarCpf(a, v.campos);
+    if(r === 'nova') a = null;                     /* a ficha antiga fica como estava */
+    else if(r !== 'corrigir') return;
+  }
   /* a mesma pessoa duas vezes na fila é quase sempre engano de quem digitou */
   const outra = ADMISSOES.find(x => x !== a && !x.expurgadoEm && cpfDigitos(x.cpf) === cpfDigitos(v.campos.f_cpf));
   if(outra && !confirm('Já existe uma admissão aberta para este CPF (' + (outra.nome || '—') + ', ' +
@@ -16982,7 +17038,8 @@ function assinaturaCampoHTML(empresaId){
 function assinaturaPintar(empresaId){ const c = document.getElementById('assinaturaCampo'); if(c) c.outerHTML = assinaturaCampoHTML(empresaId); }
 
 let DOCS_ADM = [];
-const UIDocAdm = { q:'', tipo:'' };
+const UIDocAdm = { q:'', tipo:'', page:1, sel:'' };
+function docAdmPagina(p){ UIDocAdm.page = p; docAdmTela(UIDocAdm.sel); }
 let _docAdmPessoas = [], _docAdmGravando = false;
 
 const docAdmDaLinha = r => ({ id:r.id, unidadeId:r.unidade_id, tipo:r.tipo, nome:r.nome || '', dados:r.dados || {},
@@ -17312,9 +17369,12 @@ function docAdmGrade(lista, gerente, semNada){
 /* tela da equipe de admissão e da Atlas: os dois modelos e o que já saiu */
 function docAdmTela(sel){
   const alvo = $(sel); if(!alvo) return;
+  UIDocAdm.sel = sel;
   const q = norm(UIDocAdm.q);
   const lista = DOCS_ADM.filter(d => (!UIDocAdm.tipo || d.tipo === UIDocAdm.tipo) &&
-    (!q || norm(d.nome + ' ' + admUniRotulo(d.unidadeId)).includes(q)));
+    (!q || norm(d.nome + ' ' + admUniRotulo(d.unidadeId)).includes(q)))
+    .sort((a,b) => String(b.emitidoEm).localeCompare(String(a.emitidoEm)));
+  const pg = paginar(lista, UIDocAdm.page);
   alvo.innerHTML = `<div class="space-y-4">
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
       ${Object.keys(DOCADM_MODELOS).map(t => `
@@ -17328,11 +17388,12 @@ function docAdmTela(sel){
     </div>
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       ${barraFiltros([
-        inputBusca('bDocAdm', 'Buscar colaborador ou unidade...', `UIDocAdm.q=this.value;docAdmTela('${sel}');focarBusca(&quot;bDocAdm&quot;)`, UIDocAdm.q, COL6),
+        inputBusca('bDocAdm', 'Buscar colaborador ou unidade...', `UIDocAdm.q=this.value;UIDocAdm.page=1;docAdmTela('${sel}');focarBusca(&quot;bDocAdm&quot;)`, UIDocAdm.q, COL6),
         selectFiltro('fDocAdm', 'Todos os documentos', Object.keys(DOCADM_TIPO).map(t => ({ v:t, l:DOCADM_TIPO[t] })),
-          `UIDocAdm.tipo=this.value;docAdmTela('${sel}')`, UIDocAdm.tipo, COL6)
-      ], [], { ativo: !!(UIDocAdm.q || UIDocAdm.tipo), onClick: `UIDocAdm.q='';UIDocAdm.tipo='';docAdmTela('${sel}')` })}
-      ${docAdmGrade(lista, false)}
+          `UIDocAdm.tipo=this.value;UIDocAdm.page=1;docAdmTela('${sel}')`, UIDocAdm.tipo, COL6)
+      ], [], { ativo: !!(UIDocAdm.q || UIDocAdm.tipo), onClick: `UIDocAdm.q='';UIDocAdm.tipo='';UIDocAdm.page=1;docAdmTela('${sel}')` })}
+      ${docAdmGrade(pg.itens, false, DOCS_ADM.length ? 'Nenhum documento encontrado para este filtro.' : '')}
+      ${paginador(lista.length, pg.p, 'docAdmPagina')}
       <p class="px-4 py-3 text-[11px] text-slate-400 border-t border-slate-100">Cada documento fica ${ADM_DIAS_CONTRATO} dias
         disponível para a gerente da unidade, em Meus acompanhamentos › Documentos, e depois é apagado.</p>
     </div>
