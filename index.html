@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-a474eb2 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-cf3ebaf é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-a474eb2
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-cf3ebaf
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -2559,7 +2559,7 @@ function gravarAcessos(){
    numa tabela à parte. Tudo o mais é leitura.
    Nota que a tela não precisa filtrar nada: `aplicarEscopoAcesso()` já podou
    DB.colaboradores/emissoes/unidades para as unidades dela no arranque. */
-const UIGer = { aba:'pedidos', q:'', uni:'' };
+const UIGer = { aba:'pedidos', q:'', uni:'', qPed:'', sitPed:'andamento', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1 };
 function abaGer(id){ UIGer.aba = id; viewMinhaUnidade(); }
 
 function unidadesDaGerente(){
@@ -2577,7 +2577,7 @@ function unidadeGer(){
   return UIGer.uni;
 }
 function daUnidadeGer(unidadeId){ const u = unidadeGer(); return !u || unidadeId === u; }
-function verUnidadeGer(id){ UIGer.uni = id; UIGer.q = ''; viewMinhaUnidade(); renderNav(); }
+function verUnidadeGer(id){ UIGer.uni = id; UIGer.q = ''; Object.assign(UIGer, { qPed:'', sitPed:'andamento', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1 }); viewMinhaUnidade(); renderNav(); }
 /* ── Até quando um desligado continua visível para a gerente ──
    Regra da Jessica (17/09/2026): até o exame DEMISSIONAL estar encerrado —
    Realizado ou Não compareceu.
@@ -2695,15 +2695,49 @@ function emissoesDaGerente(){
    mesma abriu: duas gerentes da mesma unidade se enxergam, e isso é desejável —
    evita as duas pedirem a mesma coisa. Só o próprio autor pode cancelar. */
 function meuPedido(s){ return chaveEmail(s.pedidoPor) === chaveEmail(SESSAO.email); }
+function emissaoDoPedido(s){ return s.emissaoId ? DB.emissoes.find(e => e.id === s.emissaoId) : null; }
+/* em andamento = a Atlas ainda não olhou, ou o exame ainda não foi encerrado */
+function pedidoEmAndamento(s){
+  if(s.status === 'aberto') return true;
+  if(s.status !== 'agendado' && s.status !== 'vinculado') return false;
+  const em = emissaoDoPedido(s);
+  return !!em && !exameEncerrado(em);
+}
+/* A lista de pedidos só cresce (nada sai dela), por isso: páginas, busca e o
+   filtro que abre no que ainda falta (Jessica, 23/12/2026). */
+const SIT_FILTRO_PED = [['andamento','Em andamento'], ['concluidos','Concluídos'], ['todos','Todos']];
+function gerSitPed(v){ UIGer.sitPed = v; UIGer.pagePed = 1; gerPedidos(); }
+function gerPagPed(p){ UIGer.pagePed = p; gerPedidos(); }
+function gerPagRec(p){ UIGer.pageRec = p; gerRecusados(); }
+function gerPagCon(p){ UIGer.pageCon = p; gerContratos(); }
+function gerPagDoc(p){ UIGer.pageDoc = p; gerDocumentos(); }
+/* cabeçalho das grades da gerente: título, quantidade e busca */
+function gerCabec(icone, titulo, n, busca){
+  return `<div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center gap-2">
+    <i class="fa-solid ${icone} text-accent"></i>
+    <h3 class="font-semibold text-sm text-slate-700">${titulo}</h3>
+    <span class="text-xs text-slate-500">${n}</span>${busca}</div>`;
+}
+function buscaPedido(s, q){ return !q || norm([s.nome, tipoLabel(s.tipoExame)].join(' ')).includes(q); }
+
 function gerPedidos(){
-  /* os recusados moram na aba Recusados — aqui fica só o que ainda anda */
-  const meus = pedidosDaGerente().filter(s => s.status !== 'recusado')
-    .sort((a,b) => (b.pedidoEm||'').localeCompare(a.pedidoEm||''));
+  /* os recusados moram na aba Recusados */
+  const todos = pedidosDaGerente().filter(s => s.status !== 'recusado').map(s => ({ s, anda:pedidoEmAndamento(s) }))
+    .sort((a,b) => (b.anda - a.anda) || (b.s.pedidoEm||'').localeCompare(a.s.pedidoEm||''));
+  const q = norm(UIGer.qPed);
+  const achados = todos.filter(x => buscaPedido(x.s, q));
+  const doFiltro = v => achados.filter(x => v === 'todos' || x.anda === (v === 'andamento'));
+  const lista = doFiltro(UIGer.sitPed).map(x => x.s);
+  const pg = paginar(lista, UIGer.pagePed), meus = pg.itens;
+  const semLinha = !todos.length ? 'Nenhum pedido de exame nesta unidade ainda.'
+    : q ? 'Nenhum pedido encontrado para esta busca' + (UIGer.sitPed !== 'todos' && achados.length ? ' — veja em "Todos".' : '.')
+    : UIGer.sitPed === 'andamento' ? 'Nenhum pedido em andamento. Os já feitos estão em "Concluídos".'
+    : 'Nenhum pedido concluído ainda.';
   const novasRecusas = pedidosRecusados().filter(recusaNova);
   const cancelavel = s => s.status === 'aberto' && meuPedido(s);
   const temCancelar = meus.some(cancelavel);      /* sem nada a cancelar, a coluna vazia some */
   const linhas = meus.map(s => {
-    const em = s.emissaoId ? DB.emissoes.find(e => e.id === s.emissaoId) : null;
+    const em = emissaoDoPedido(s);
     const sit = situacaoDoPedido(s, em), dataEx = em && em.status !== 'CANCELADO' ? (em.dataClinico || em.dataLab) : '';
     return `<tr class="hover:bg-slate-50 align-top">
       <td class="px-4 py-3 font-medium text-slate-700">${esc(s.nome)}
@@ -2741,10 +2775,17 @@ function gerPedidos(){
           <i class="fa-solid fa-plus mr-1"></i>Pedir exame</button>`}
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-          <i class="fa-solid fa-paper-plane text-accent"></i>
-          <h3 class="font-semibold text-sm text-slate-700">Pedidos da unidade</h3>
-          <span class="text-xs text-slate-500">${meus.length}</span>
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-paper-plane text-accent"></i>
+            <h3 class="font-semibold text-sm text-slate-700">Pedidos da unidade</h3>
+          </div>
+          <div class="flex flex-wrap gap-1.5 no-print">
+            ${SIT_FILTRO_PED.map(([v,l]) => `<button onclick="gerSitPed('${v}')" aria-pressed="${UIGer.sitPed === v}"
+              class="px-3 py-1.5 rounded-full text-xs border whitespace-nowrap ${UIGer.sitPed === v
+                ? 'bg-accent text-white border-accent' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${l} (${doFiltro(v).length})</button>`).join('')}
+          </div>
+          ${inputBusca('bPed', 'Buscar por nome...', "UIGer.qPed=this.value;UIGer.pagePed=1;gerPedidos();focarBusca('bPed')", UIGer.qPed, 'w-full sm:w-56 sm:ml-auto no-print')}
         </div>
         <div class="overflow-x-auto"><table class="w-full text-sm data">
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
@@ -2752,8 +2793,9 @@ function gerPedidos(){
                 <th class="px-4 py-3">Pedido em</th><th class="px-4 py-3">Situação</th>
                 ${temCancelar ? '<th class="px-4 py-3 no-print"></th>' : ''}</tr></thead>
           <tbody class="divide-y divide-slate-100">
-            ${meus.length ? linhas : vazio('Você ainda não pediu nenhum exame.')}
+            ${meus.length ? linhas : vazio(semLinha)}
           </tbody></table></div>
+        ${paginador(lista.length, pg.p, 'gerPagPed')}
       </div>
     </div>`;
 }
@@ -2765,8 +2807,10 @@ function gerPedidos(){
    Recusa é estado final — não há botão de reabrir. Se o motivo não se aplica,
    o caminho é pedir de novo na aba Pedidos, agora sabendo o que falta. */
 function gerRecusados(){
-  const lista = pedidosRecusados();
-  const linhas = lista.map(s => {
+  const todos = pedidosRecusados(), q = norm(UIGer.qRec);
+  const lista = todos.filter(s => buscaPedido(s, q));
+  const pg = paginar(lista, UIGer.pageRec);
+  const linhas = pg.itens.map(s => {
     const nova = recusaNova(s);
     const dias = diasDesde((s.resolvidoEm || '').slice(0,10));
     return `<tr class="align-top ${nova ? 'bg-red-50/60' : 'hover:bg-slate-50'}">
@@ -2793,10 +2837,11 @@ function gerRecusados(){
           Se o motivo não se aplicar ao seu caso, peça de novo na aba <b>Pedidos</b> — nada aqui se reabre sozinho.</div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center gap-2">
           <i class="fa-solid fa-ban text-danger"></i>
           <h3 class="font-semibold text-sm text-slate-700">Pedidos recusados</h3>
           <span class="text-xs text-slate-500">${lista.length}</span>
+          ${inputBusca('bRec', 'Buscar por nome...', "UIGer.qRec=this.value;UIGer.pageRec=1;gerRecusados();focarBusca('bRec')", UIGer.qRec, 'w-full sm:w-56 sm:ml-auto no-print')}
         </div>
         <div class="overflow-x-auto"><table class="w-full text-sm data">
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
@@ -2805,8 +2850,9 @@ function gerRecusados(){
               <th class="px-4 py-3">Pedido em</th><th class="px-4 py-3">Recusado em</th>
               <th class="px-4 py-3">Motivo da Atlas</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
-            ${lista.length ? linhas : vazio('Nenhum pedido seu foi recusado.')}
+            ${lista.length ? linhas : vazio(todos.length ? 'Nenhum pedido recusado encontrado para esta busca.' : 'Nenhum pedido desta unidade foi recusado.')}
           </tbody></table></div>
+        ${paginador(lista.length, pg.p, 'gerPagRec')}
       </div>
     </div>`;
 }
@@ -16602,7 +16648,9 @@ function contratosDaGerente(){
     .sort((a,b) => String(b.emitidoEm).localeCompare(String(a.emitidoEm)));
 }
 function gerContratos(){
-  const lista = contratosDaGerente();
+  const todos = contratosDaGerente(), q = norm(UIGer.qCon);
+  const lista = todos.filter(c => !q || norm(c.nome + ' ' + ((c.dados||{}).funcao || '')).includes(q));
+  const pg = paginar(lista, UIGer.pageCon);
   $('#abaGer').innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-xs text-blue-900 flex items-start gap-3">
@@ -16611,12 +16659,14 @@ function gerContratos(){
           assinatura, junto com o documento que os acompanha. Depois desse prazo saem desta tela.</div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        ${gerCabec('fa-file-signature', 'Contratos da unidade', lista.length,
+          inputBusca('bCon', 'Buscar por nome ou função...', "UIGer.qCon=this.value;UIGer.pageCon=1;gerContratos();focarBusca('bCon')", UIGer.qCon, 'w-full sm:w-64 sm:ml-auto no-print'))}
         <div class="overflow-x-auto"><table class="w-full text-sm data">
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
             <tr><th class="px-4 py-3">Empregado</th><th class="px-4 py-3">Função</th><th class="px-4 py-3">Enviado em</th>
                 <th class="px-4 py-3">Disponível até</th><th class="px-4 py-3 text-right">Documentos</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
-            ${lista.length ? lista.map(c => { const d = diasPara(String(c.disponivelAte).slice(0,10)); return `<tr class="hover:bg-slate-50">
+            ${lista.length ? pg.itens.map(c => { const d = diasPara(String(c.disponivelAte).slice(0,10)); return `<tr class="hover:bg-slate-50">
               <td class="px-4 py-3 font-medium text-slate-700">${esc(c.nome)}</td>
               <td class="px-4 py-3 text-xs text-slate-600">${esc((c.dados||{}).funcao || '—')}</td>
               <td class="px-4 py-3 text-xs text-slate-600">${fmtDate(String(c.enviadoEm || c.emitidoEm).slice(0,10))}</td>
@@ -16629,8 +16679,9 @@ function gerContratos(){
                 <button onclick="gerAbrirContrato('${c.id}')"
                 class="px-3 py-1.5 rounded-lg text-xs bg-accent text-white hover:bg-blue-700 whitespace-nowrap">
                 <i class="fa-solid fa-print mr-1"></i>Abrir contrato</button></td></tr>`; }).join('')
-              : vazio('Nenhum contrato disponível para assinatura.')}
+              : vazio(todos.length ? 'Nenhum contrato encontrado para esta busca.' : 'Nenhum contrato disponível para assinatura.')}
           </tbody></table></div>
+        ${paginador(lista.length, pg.p, 'gerPagCon')}
       </div>
     </div>`;
 }
@@ -17161,7 +17212,7 @@ function docAdmDoc(reg, previa){
 }
 
 /* ───── as grades ───── */
-function docAdmGrade(lista, gerente){
+function docAdmGrade(lista, gerente, semNada){
   const th = 'px-4 py-3';
   return `<div class="overflow-x-auto"><table class="w-full text-sm data">
     <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
@@ -17182,7 +17233,7 @@ function docAdmGrade(lista, gerente){
             <i class="fa-solid fa-download mr-1"></i>Abrir / baixar PDF</button>
           ${gerente ? '' : `<button onclick="docAdmExcluir('${d.id}')" class="text-slate-400 hover:text-danger px-1.5 ml-1" title="Excluir"><i class="fa-solid fa-trash"></i></button>`}
         </td></tr>`; }).join('')
-      : vazio(gerente ? 'Nenhum documento disponível.' : 'Nenhum documento emitido ainda.')}
+      : vazio(semNada ? semNada : gerente ? 'Nenhum documento disponível.' : 'Nenhum documento emitido ainda.')}
     </tbody></table></div>`;
 }
 
@@ -17219,9 +17270,13 @@ function docAdmTela(sel){
 /* a gerente: só as unidades dela e só no prazo (o banco já filtra) */
 function docsAdmDaGerente(){
   const agora = new Date().toISOString();
-  return DOCS_ADM.filter(d => daUnidadeGer(d.unidadeId) && (!d.disponivelAte || d.disponivelAte >= agora));
+  return DOCS_ADM.filter(d => daUnidadeGer(d.unidadeId) && (!d.disponivelAte || d.disponivelAte >= agora))
+    .sort((a,b) => String(b.emitidoEm).localeCompare(String(a.emitidoEm)));
 }
 function gerDocumentos(){
+  const todos = docsAdmDaGerente(), q = norm(UIGer.qDoc);
+  const lista = todos.filter(d => !q || norm(d.nome + ' ' + (DOCADM_TIPO[d.tipo] || d.tipo)).includes(q));
+  const pg = paginar(lista, UIGer.pageDoc);
   $('#abaGer').innerHTML = `
     <div class="space-y-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-xs text-blue-900 flex items-start gap-3">
@@ -17229,7 +17284,12 @@ function gerDocumentos(){
         <div>Documentos emitidos pela equipe de admissão para a sua unidade (carta de abertura de conta, pedido de demissão e outros).
           Ficam aqui por <b>${ADM_DIAS_CONTRATO} dias</b> para impressão e assinatura.</div>
       </div>
-      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">${docAdmGrade(docsAdmDaGerente(), true)}</div>
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        ${gerCabec('fa-file-pen', 'Documentos da unidade', lista.length,
+          inputBusca('bDoc', 'Buscar por nome ou documento...', "UIGer.qDoc=this.value;UIGer.pageDoc=1;gerDocumentos();focarBusca('bDoc')", UIGer.qDoc, 'w-full sm:w-64 sm:ml-auto no-print'))}
+        ${docAdmGrade(pg.itens, true, todos.length ? 'Nenhum documento encontrado para esta busca.' : '')}
+        ${paginador(lista.length, pg.p, 'gerPagDoc')}
+      </div>
     </div>`;
 }
 
