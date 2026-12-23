@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-1ccceb9 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-b1070b3 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-1ccceb9
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-b1070b3
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -180,7 +180,7 @@ let ACESSO = { master:true, irrestrito:true, email:'', empresas:[], unidades:[],
    A chave anon é pública por design; a proteção está no login + RLS.
    ═══════════════════════════════════════════════════════════════ */
 const SUPA_URL  = 'https://bdqkxcadnxsjvtpwerxn.supabase.co';
-const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkcWt4Y2FkbnhzanZ0cHdlcnhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYwMjE0OTksImV4cCI6MjEwMTU5NzQ5OX0.rm696waIVYKyhBrrFI9QorXjOI60E9TuCol_nt5oED8';
+const SUPA_ANON = 'sb_publishable_tVIcpDFy7JjetZz2Z0r04w_lDV22BIk';
 const CLOUD_ON  = /^https?:\/\//.test(SUPA_URL) && (SUPA_ANON||'').length > 20;
 /* `let` e não `const` de propósito: a sonda headless troca por um simulador
    das tabelas para poder exercitar a camada de nuvem de verdade */
@@ -639,7 +639,8 @@ function mostrarLogin(msg){
     try{
       const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: senha.value });
       if(error){
-        out.style.color='#e08b7a'; out.textContent = 'E-mail ou senha inválidos.';
+        out.style.color='#e08b7a'; out.textContent = /banned/i.test(String(error.code || '') + ' ' + String(error.message || ''))
+          ? 'Este login está inativo. Fale com a Atlas.' : 'E-mail ou senha inválidos.';
         btn.disabled=false; btn.textContent='Entrar'; senha.select(); return;
       }
       out.style.color='#8fbf8f'; out.textContent = 'Tudo certo — carregando...';
@@ -1851,6 +1852,7 @@ function registrarAtividade(acao, detalhe){
 }
 
 const LOG_ACOES = {
+  login_criou:'Criou login', login_ativou:'Ativou login', login_inativou:'Inativou login', login_nova_senha:'Gerou nova senha provisória',
   entrou:'Entrou no sistema', saiu:'Saiu do sistema', sessao_expirada:'Sessão encerrada (6h)',
   exportou:'Exportou planilha', copiou_arys:'Copiou dados para agendar na Arys', baixou_copia:'Baixou cópia da base', baixou_historico:'Baixou histórico de colaborador',
   abriu_ficha:'Abriu ficha de colaborador', restaurou_backup:'Restaurou backup de arquivo', trocou_senha:'Trocou a própria senha',
@@ -1922,6 +1924,7 @@ function resumoDetalheLog(r){
     return esc((nomeNoLog('colaboradores', d.colaborador_id) || 'pedido') + ' · ' + (d.tipo_exame || '') +
       (d.status_de || d.status_para ? ' · ' + (d.status_de || 'novo') + ' → ' + (d.status_para || 'apagado') : ''));
   }
+  if(/^login_/.test(r.acao)) return 'login <b>' + esc(d.email || '') + '</b>';
   if(r.acao === 'exportou') return esc((d.arquivo || '') + ' · ' + (d.linhas || 0) + ' linha(s)');
   if(r.acao === 'abriu_ficha' || r.acao === 'baixou_historico') return esc(nomeNoLog('colaboradores', d.colaborador_id) || ('id ' + d.colaborador_id));
   if(r.acao === 'entrou') return '<span class="text-slate-400">' + esc(d.navegador || '') + '</span>';
@@ -2229,6 +2232,7 @@ function acessos(){
 function acessoDaLinha(r){
   return { email:r.email, nome:r.nome || '', master:!!r.master,
            perfil: (r.perfil === 'gerente' || r.perfil === 'admissao') ? r.perfil : 'atlas',
+           ativo: r.ativo !== false,   /* só leitura: quem muda é a função atlas-login */
            abas:r.abas || [], unidades:r.unidade_ids || [], empresas:[],
            podeIncluir:!!r.pode_incluir, podeEditar:!!r.pode_editar, podeExcluir:!!r.pode_excluir };
 }
@@ -2270,7 +2274,7 @@ function carregarAcesso(){
      A lição: uma trava não pode se decidir por informação que o próprio usuário
      restrito controla ou não enxerga. Quem protege contra travamento é o
      ehMaster() acima, que é lista literal no código. */
-  const r = acessoDe(email);
+  const linha = acessoDe(email), r = linha && linha.ativo === false ? null : linha;   /* inativo = sem acesso */
   const gerente = !!(r && r.perfil === 'gerente');
   /* equipe de admissão do cliente: não lê a base (o banco não entrega nenhuma
      linha de unidade a ela) e trabalha só nas tabelas de admissão */
@@ -2388,9 +2392,9 @@ function viewAcessos(){
         <i class="fa-solid fa-circle-info mt-0.5"></i>
         <div>
           <p class="font-semibold">Todo login novo começa sem enxergar nada.</p>
-          <p class="text-xs mt-1">Criar a conta é feito no painel do Supabase (Authentication → Users);
-            aqui você diz o que aquele e-mail pode ver. Enquanto o e-mail não estiver nesta lista,
-            a pessoa entra e vê apenas um aviso de acesso não liberado.</p>
+          <p class="text-xs mt-1">Cadastre a pessoa em <b>Novo acesso</b> e depois ligue o botão da coluna <b>Login</b>.
+            Na primeira vez o Atlas cria a conta e mostra uma senha provisória, uma única vez, para você enviar.
+            Desligar tira o acesso na hora e guarda as permissões.</p>
           <p class="text-xs mt-1">Quem está nesta lista trabalha em <b>somente leitura</b> — consulta e imprime,
             não grava. <b>${esc(EMAIL_MASTER)}</b> é o acesso total e não pode ser removido.</p>
         </div>
@@ -2406,6 +2410,7 @@ function viewAcessos(){
           <table class="w-full text-sm data">
             <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
               <tr><th class="px-4 py-3">E-mail</th><th class="px-4 py-3">Pessoa</th>
+                  ${temLogin() ? '<th class="px-4 py-3">Login</th>' : ''}
                   <th class="px-4 py-3">Unidades</th><th class="px-4 py-3">Pode</th>
                   <th class="px-4 py-3">Telas</th>
                   <th class="px-4 py-3 text-right no-print">Ações</th></tr></thead>
@@ -2414,10 +2419,13 @@ function viewAcessos(){
                 <tr class="hover:bg-slate-50 align-top">
                   <td class="px-4 py-3 font-medium text-slate-700 break-all">${esc(a.email)}${selo(a)}</td>
                   <td class="px-4 py-3 text-xs text-slate-600">${esc(a.nome||'—')}</td>
+                  ${temLogin() ? '<td class="px-4 py-3 text-xs whitespace-nowrap">' + loginCelula(a) + '</td>' : ''}
                   <td class="px-4 py-3 text-xs text-slate-600">${resumoUnis(a)}</td>
                   <td class="px-4 py-3 text-xs text-slate-600">${resumoVerbos(a)}</td>
                   <td class="px-4 py-3 text-xs text-slate-600">${resumoAbas(a)}</td>
                   <td class="px-4 py-3 text-right whitespace-nowrap no-print">
+                    ${loginDe(a.email).existe ? `<button onclick="loginNovaSenha('${esc(a.email)}')" class="text-slate-400 hover:text-accent px-1.5"
+                      title="Gerar nova senha provisória"><i class="fa-solid fa-key"></i></button>` : ''}
                     <button onclick="editarAcesso('${esc(a.email)}')" class="text-slate-400 hover:text-accent px-1.5"
                       title="Editar permissões"><i class="fa-solid fa-pen"></i></button>
                     <button onclick="removerAcesso('${esc(a.email)}')" class="text-slate-400 hover:text-danger px-1.5"
@@ -2428,6 +2436,91 @@ function viewAcessos(){
         </div>
       </div>
     </div>`;
+  if(temLogin() && !LOGINS && !LOGINS_ERRO) loginsCarregar();
+}
+
+/* ─── login ativo/inativo ───
+   Quem cria e bloqueia a conta é a função atlas-login, no servidor: a chave de
+   administrador não pode existir nesta página, que é pública. */
+let LOGINS = null, LOGINS_ERRO = '', LOGIN_OCUPADO = '';
+function temLogin(){ return CLOUD_ON; }
+function loginDe(email){ return (LOGINS || []).find(l => chaveEmail(l.email) === chaveEmail(email)) || {}; }
+async function chamarLogin(acao, email){
+  const r = await comLimite(sb.functions.invoke('atlas-login', { body:{ acao, email:String(email || '').trim().toLowerCase() } }), 20000);
+  if(!r) throw new Error('Sem resposta do servidor. Atualize a lista antes de tentar de novo.');
+  if(r.error){
+    let m = '';
+    try{ m = (await r.error.context.json()).erro; }catch(e){}
+    throw new Error(m || 'Não consegui falar com o servidor de logins.');
+  }
+  return r.data || {};
+}
+async function loginsCarregar(){
+  LOGINS_ERRO = '';
+  try{ LOGINS = (await chamarLogin('listar')).logins || []; }
+  catch(e){ LOGINS = null; LOGINS_ERRO = e.message || String(e); }
+  if(rota === 'acessos') viewAcessos();
+}
+function loginCelula(a){
+  if(LOGINS_ERRO) return `<button onclick="loginsCarregar()" class="text-red-600 underline" title="${esc(LOGINS_ERRO)}">não consegui ver · tentar de novo</button>`;
+  if(!LOGINS) return '<span class="text-slate-400">vendo...</span>';
+  const l = loginDe(a.email), on = !!l.ativo, ocupado = LOGIN_OCUPADO === chaveEmail(a.email);
+  const sub = !l.existe ? 'ainda sem senha' : l.ultimo ? 'entrou em ' + new Date(l.ultimo).toLocaleDateString('pt-BR') : 'nunca entrou';
+  return `<button role="switch" aria-checked="${on}" aria-label="Login de ${esc(a.email)}" ${LOGIN_OCUPADO ? 'disabled' : ''}
+      onclick="loginAlternar('${esc(a.email)}')" class="inline-flex items-center gap-2 disabled:opacity-50"
+      title="${on ? 'Clique para inativar' : 'Clique para ativar'}">
+      <span class="inline-block w-9 h-5 rounded-full p-0.5 ${on ? 'bg-emerald-500' : 'bg-slate-300'}">
+        <span class="block w-4 h-4 rounded-full bg-white" style="margin-left:${on ? '1rem' : '0'}"></span></span>
+      <span class="font-medium ${on ? 'text-emerald-700' : 'text-slate-500'}">${ocupado ? 'aguarde...' : on ? 'Ativo' : 'Inativo'}</span></button>
+    <div class="text-[11px] text-slate-400 mt-0.5">${sub}</div>`;
+}
+async function loginExecutar(acao, email){
+  if(LOGIN_OCUPADO) return null;
+  LOGIN_OCUPADO = chaveEmail(email); if(rota === 'acessos') viewAcessos();
+  let r = null;
+  try{ r = await chamarLogin(acao, email); }
+  catch(e){ toast(e.message || String(e), 'erro'); }
+  LOGIN_OCUPADO = '';
+  await loginsCarregar();
+  return r;
+}
+async function loginAlternar(email){
+  const l = loginDe(email);
+  if(l.ativo){
+    if(!confirm('Inativar o login de ' + email + '?\n\nA pessoa deixa de ver os dados na hora e não consegue mais entrar. ' +
+                'As permissões ficam guardadas para quando você ativar de novo.')) return;
+    if(await loginExecutar('inativar', email)) toast('Login de ' + email + ' inativado.', 'ok');
+    return;
+  }
+  if(!l.existe && !confirm('Criar o login de ' + email + '?\n\nConfira se o e-mail está certo. O Atlas vai mostrar uma senha provisória para você enviar.')) return;
+  const r = await loginExecutar('ativar', email);
+  if(!r) return;
+  if(r.senha) loginMostrarSenha(email, r.senha);
+  else toast('Login de ' + email + ' ativado. A senha continua a mesma.', 'ok');
+}
+async function loginNovaSenha(email){
+  if(!confirm('Gerar uma nova senha provisória para ' + email + '?\n\nA senha atual deixa de funcionar.')) return;
+  const r = await loginExecutar('senha', email);
+  if(r && r.senha) loginMostrarSenha(email, r.senha);
+}
+function loginMostrarSenha(email, senha){
+  openInfo('Senha provisória', `
+    <div class="space-y-3">
+      <p class="text-sm text-slate-600">Copie e envie para a pessoa. <b>Esta senha não aparece de novo</b>; se perder, gere outra na chave ao lado do nome.</p>
+      <textarea id="loginMensagem" readonly rows="5" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-50"></textarea>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-sm border border-slate-300 text-slate-600 hover:bg-slate-50">Fechar</button>
+        <button onclick="loginCopiar()" class="px-4 py-2 rounded-lg text-sm bg-accent text-white hover:bg-blue-700"><i class="fa-solid fa-copy mr-1"></i>Copiar mensagem</button>
+      </div>
+    </div>`, 'max-w-md');
+  const c = $('#loginMensagem');
+  if(c) c.value = 'Seu acesso ao Atlas:\nhttps://atlasgestao-gh.github.io/atlas-app/\nE-mail: ' + email + '\nSenha provisória: ' + senha +
+                  '\nNo primeiro acesso, clique em "Trocar agora" e escolha a sua senha.';
+}
+async function loginCopiar(){
+  const c = $('#loginMensagem'); if(!c) return;
+  try{ await navigator.clipboard.writeText(c.value); toast('Mensagem copiada.', 'ok'); }
+  catch(e){ c.focus(); c.select(); toast('Aperte Cmd+C ou Ctrl+C para copiar.', 'alerta'); }
 }
 
 function editarAcesso(email){
@@ -2437,7 +2530,7 @@ function editarAcesso(email){
     largura: 'max-w-4xl',
     fields: [
       { name:'email', label:'E-mail do login', req:true, col:'sm:col-span-2',
-        hint:'exatamente o e-mail criado no Supabase (Authentication → Users)' },
+        hint: a ? 'o e-mail não muda depois de salvo: para trocar, crie outro acesso e remova este' : 'é com ele que a pessoa vai entrar' },
       { name:'nome', label:'Pessoa / cargo', col:'sm:col-span-2', ph:'Ex.: Alessandra — RH Emerald' },
       { name:'perfil', label:'Perfil de acesso', type:'select', col:'sm:col-span-2',
         options:[{ v:'atlas',   l:'Atlas — opera o sistema' },
@@ -2499,6 +2592,9 @@ function editarAcesso(email){
       v.email = String(v.email||'').trim();
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)){ toast('E-mail inválido.', 'erro'); return; }
       if(ehMaster(v.email)){ toast('Este é o e-mail master — ele já tem acesso total.', 'alerta'); return; }
+      /* trocar o e-mail deixava a linha antiga no banco, com as permissões valendo */
+      if(a && ACESSOS_NUVEM && chaveEmail(v.email) !== chaveEmail(a.email)){
+        toast('Para trocar o e-mail, crie um novo acesso e remova este.', 'erro'); return; }
       const outro = acessoDe(v.email);
       if(outro && (!a || outro !== a)){ toast('Este e-mail já está na lista.', 'erro'); return; }
       /* o campo de empresa é atalho, não permissão: expande nas unidades que
@@ -2520,8 +2616,10 @@ function editarAcesso(email){
       if(a) Object.assign(a, v);
       else acessos().push(Object.assign({ criadoEm:new Date().toISOString(), criadoPor:SESSAO.email||'' }, v));
       gravarAcessos();
+      if(!a && LOGINS) LOGINS.push({ email:v.email, existe:false, ativo:false, ultimo:null });
       closeModal(); go('acessos');
       const avisos = [];
+      if(!a && temLogin()) avisos.push('agora ligue o botão Login para criar a senha');
       if(pelaEmpresa) avisos.push(pelaEmpresa + ' unidade(s) marcadas pelo atalho de empresa');
       if(v.perfil !== 'gerente' && !(v.abas||[]).length) avisos.push('nenhuma tela marcada — a pessoa não vai ver nada');
       if(!(v.unidades||[]).length) avisos.push('nenhuma unidade marcada — sem isso ela não enxerga ninguém');
@@ -2531,19 +2629,28 @@ function editarAcesso(email){
     }
   });
 }
-function removerAcesso(email){
+async function removerAcesso(email){
   const a = acessoDe(email); if(!a) return;
-  if(!confirm('Remover o acesso de ' + a.email + '?\n\nA conta continua existindo no Supabase, mas ao entrar ' +
-              'a pessoa não vai mais enxergar nada.')) return;
-  const resto = acessos().filter(x => x !== a);
+  if(!confirm('Remover o acesso de ' + a.email + '?\n\nAs permissões são apagadas e a pessoa não entra mais. ' +
+              (temLogin() ? 'Se for só por um tempo, prefira inativar o login.' : ''))) return;
   if(ACESSOS_NUVEM){
-    ACESSOS_NUVEM = resto;
-    if(nuvemLigada()) sb.from('atlas_acesso').delete().eq('email', chaveEmail(a.email));
+    /* o pedido só sai quando alguém espera a resposta: sem o await, a linha
+       sumia da tela e continuava valendo no banco */
+    if(nuvemLigada()){
+      const r = await comLimite(sb.from('atlas_acesso').delete().eq('email', String(a.email).trim().toLowerCase()).select('email'), 15000);
+      if(!r || r.error || !(r.data || []).length){
+        toast('Não consegui remover o acesso' + (r && r.error ? ': ' + r.error.message : '') + '. Recarregue e tente de novo.', 'erro'); return; }
+    }
+    ACESSOS_NUVEM = ACESSOS_NUVEM.filter(x => x !== a);
   }else{
-    DB.acessos = resto; save();
+    DB.acessos = acessos().filter(x => x !== a); save();
+  }
+  let bloqueou = true;
+  if(temLogin() && loginDe(a.email).existe !== false){
+    try{ await chamarLogin('inativar', a.email); }catch(e){ bloqueou = false; }
   }
   go('acessos');
-  toast('Acesso de ' + a.email + ' removido.');
+  toast('Acesso de ' + a.email + ' removido.' + (bloqueou ? '' : ' A conta não foi bloqueada, mas não enxerga nada.'), bloqueou ? 'ok' : 'alerta');
 }
 /* na tabela quando ela existe; senão dentro do JSON, como era antes */
 function gravarAcessos(){
