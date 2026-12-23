@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-038329f é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-e3581e8 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-038329f
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-e3581e8
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -2852,7 +2852,7 @@ function gerPedidos(){
         ${!meuPedido(s) ? `<div class="text-[11px] text-slate-400">${esc(s.pedidoPor||'')}</div>` : ''}</td>
       <td class="px-4 py-3">${badge(sit.l, sit.c)}
         ${dataEx ? `<span class="text-xs text-slate-500 ml-1 whitespace-nowrap">${esc(fmtDate(dataEx))}</span>` : ''}</td>
-      ${!temArq ? '' : `<td class="px-4 py-3 no-print"><div class="flex flex-wrap gap-2">${em ? arqBotoesGer(em.id) : ''}</div></td>`}
+      ${!temArq ? '' : `<td class="px-4 py-3 text-right no-print">${em ? arqBotoesGer(em.id) : ''}</td>`}
       ${!temCancelar ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap no-print">
         ${cancelavel(s)
           ? `<button onclick="cancelarPedido('${s.id}')" class="px-2.5 py-1.5 rounded-lg text-xs bg-white border border-slate-300 text-slate-600 hover:bg-slate-50">
@@ -2888,7 +2888,7 @@ function gerPedidos(){
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
             <tr><th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Exame</th>
                 <th class="px-4 py-3">Pedido em</th><th class="px-4 py-3">Situação</th>
-                ${temArq ? '<th class="px-4 py-3 no-print">Documento</th>' : ''}
+                ${temArq ? '<th class="px-4 py-3 text-right no-print">Documento</th>' : ''}
                 ${temCancelar ? '<th class="px-4 py-3 no-print"></th>' : ''}</tr></thead>
           <tbody class="divide-y divide-slate-100">
             ${meus.length ? linhas : vazio(semLinha)}
@@ -2980,13 +2980,14 @@ function gerAcompanhar(){
     return (x.a.vencimento||'').localeCompare(y.a.vencimento||'');
   });
 
-  const linhaEm = e => `<tr class="hover:bg-slate-50">
+  const linhaEm = (e, comDoc) => `<tr class="hover:bg-slate-50">
     <td class="px-4 py-3 font-medium text-slate-700">${esc(e.colaborador)}</td>
     <td class="px-4 py-3 text-xs text-slate-600">${esc(uniNome(e.unidadeId))}</td>
     <td class="px-4 py-3 text-xs text-slate-600">${esc(tipoLabel(e.tipoExame))}</td>
     <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${
       e.dataClinico ? esc(fmtDate(e.dataClinico)) : '<span class="text-slate-300">a marcar</span>'}</td>
-    <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-2">${badge(FLUXO_LABEL[e.status] || e.status, corFluxo(e.status))}${arqBotoesGer(e.id)}</div></td></tr>`;
+    <td class="px-4 py-3">${badge(FLUXO_LABEL[e.status] || e.status, corFluxo(e.status))}</td>
+    ${comDoc ? `<td class="px-4 py-3 text-right no-print">${arqBotoesGer(e.id) || '<span class="text-slate-300">—</span>'}</td>` : ''}</tr>`;
 
   const linhaVenc = x => `<tr class="hover:bg-slate-50">
     <td class="px-4 py-3 font-medium text-slate-700">${esc(x.c.nome)}</td>
@@ -3014,14 +3015,15 @@ function gerAcompanhar(){
     <div class="space-y-4">
       ${bloco('Exames em andamento', 'fa-truck-medical',
         `<th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Unidade</th>
-         <th class="px-4 py-3">Exame</th><th class="px-4 py-3">Data</th><th class="px-4 py-3">Situação</th>`,
-        emiss.map(linhaEm).join(''), emiss.length, 'Nada em andamento no momento.',
+         <th class="px-4 py-3">Exame</th><th class="px-4 py-3">Data</th><th class="px-4 py-3">Situação</th>
+         <th class="px-4 py-3 text-right no-print">Documento</th>`,
+        emiss.map(e => linhaEm(e, true)).join(''), emiss.length, 'Nada em andamento no momento.',
         inputBusca('bGer', 'Buscar por nome...', 'UIGer.q=this.value;viewMinhaUnidade();focarBusca(&quot;bGer&quot;)', UIGer.q))}
 
       ${naoCompareceu.length ? bloco('Não compareceram', 'fa-user-xmark',
         `<th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Unidade</th>
          <th class="px-4 py-3">Exame</th><th class="px-4 py-3">Data</th><th class="px-4 py-3">Situação</th>`,
-        naoCompareceu.map(linhaEm).join(''), naoCompareceu.length, '') : ''}
+        naoCompareceu.map(e => linhaEm(e)).join(''), naoCompareceu.length, '') : ''}
 
       ${bloco('Vencimentos — do mais urgente ao mais distante', 'fa-hourglass-half',
         `<th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Unidade</th>
@@ -9922,6 +9924,7 @@ function novaEmissao(pre, opts){
     afterRender: form => {
       ligarMatrizEmissao(form, true, true);
       ligarRegrasEncerramento(form, campos);
+      arqLigarNoForm(form, '');
       /* quadro com todos os dados para copiar no site da Arys, no topo da modal */
       if(!document.getElementById('painelArys')){
         form.insertAdjacentHTML('afterbegin', `
@@ -9961,11 +9964,12 @@ function novaEmissao(pre, opts){
       DB.emissoes.push(nova);
       const stTxt = opts.statusColab ? aplicarStatusDoBloco(colab(opts.statusColab)) : '';
       const efeitos = [aplicarEfeitosNoCadastro(nova), stTxt].filter(Boolean).join(' · ');
-      const r = aplicarSyncAso(nova);
+      const r = aplicarSyncAso(nova), arq = arqDoForm();
       save(); closeModal();
       if(opts.aposSalvar) opts.aposSalvar(nova);
       go(opts.voltarPara || rota);   /* volta para a tela de onde veio (Acompanhamentos, Painel...) */
       toast('Emissão registrada.' + (r ? ' ' + r : '') + (efeitos ? ' ' + efeitos + '.' : ''));
+      arqEnviarDoForm(nova, arq);
     }
   });
 }
@@ -10349,6 +10353,7 @@ function editarEmissao(id){
       form.insertAdjacentHTML('beforebegin', resumoColabParaEmissao(e.colaborador));
       ligarMatrizEmissao(form, true);
       ligarRegrasEncerramento(form, campos);
+      arqLigarNoForm(form, e.id);
     },
     onSave: v => {
       if(v.colaborador) v.colaborador = maiusc(v.colaborador);
@@ -10356,9 +10361,10 @@ function editarEmissao(id){
       if(!tipoAceitaCarteirinha(e.tipoExame)) e.carteirinha = false;   /* demissional nunca tem */
       const efeitos = aplicarEfeitosNoCadastro(e);
       const r = aplicarSyncAso(e);
-      arqAcompanharExame(e);
+      const arq = arqDoForm();
       save(); closeModal(); voltarParaTelaAtual();
       toast('Emissão atualizada.' + (r ? ' ' + r : '') + (efeitos ? ' ' + efeitos + '.' : ''));
+      arqAcompanharExame(e).then(() => arqEnviarDoForm(e, arq));
     }
   });
 }
@@ -17009,39 +17015,92 @@ function arqAbrirJanela(emissaoId){
         <i class="fa-solid fa-user-shield mr-1"></i><b>Anexe só o ASO.</b> Resultado de exame (sangue, audiometria e outros) é sigiloso e não pode ir para a gerente.</div>` : ''}
     </div>`, 'max-w-lg');
 }
-async function arqEnviar(emissaoId, tipo, input){
-  const file = input.files && input.files[0], e = DB.emissoes.find(x => x.id === emissaoId);
-  if(!file || !e || _arqOcupado) return;
+function arqRecusa(file){
   const ext = (file.name.split('.').pop() || '').toLowerCase(), mime = ARQ_MIME[ext];
-  const recusa = m => { toast(m, 'erro'); input.value = ''; };
-  if(!mime || (file.type && file.type !== mime)) return recusa('Use um PDF ou uma foto JPG ou PNG.');
-  if(!file.size) return recusa('Este arquivo está vazio.');
-  if(file.size > ARQ_MAX) return recusa('O arquivo tem ' + arqTam(file.size) + ' — o limite é 10 MB.');
+  if(!mime || (file.type && file.type !== mime)) return 'Use um PDF ou uma foto JPG ou PNG.';
+  if(!file.size) return 'Este arquivo está vazio.';
+  if(file.size > ARQ_MAX) return 'O arquivo tem ' + arqTam(file.size) + ' — o limite é 10 MB.';
+  return '';
+}
+/* grava (ou troca) o arquivo do exame; devolve o motivo se não conseguir */
+async function arqGravar(e, tipo, file){
+  if(_arqOcupado) return 'outro arquivo ainda está sendo enviado';
+  const ext = file.name.split('.').pop().toLowerCase(), mime = ARQ_MIME[ext];
   const antigo = arqDoExame(e.id, tipo), c = colabDaEmissao(e);
   const linha = { emissao_id:e.id, unidade_id:e.unidadeId, colaborador_id:(c && c.id) || '', pessoa:norm(e.colaborador), tipo,
                   nome:file.name.slice(0, 200), mime, tamanho:file.size, caminho:e.unidadeId + '/' + admNovoId() + '.' + ext,
                   enviado_por:String(SESSAO.email || '').toLowerCase(), enviado_em:new Date().toISOString(), aberto_em:null, aberto_por:null };
-  _arqOcupado = true; input.disabled = true;
-  const rot = $('#arqRot'); if(rot) rot.textContent = 'Enviando ' + file.name + '...';
   let novo;
+  _arqOcupado = true;
   try{
     if(nuvemLigada()){
       const up = await sb.storage.from(ARQ_BUCKET).upload(linha.caminho, file, { contentType:mime });
       if(up.error) throw up.error;
       const r = antigo ? await sb.from('atlas_arquivo').update(linha).eq('id', antigo.id).select().single()
                        : await sb.from('atlas_arquivo').insert(linha).select().single();
-      if(r.error){ await sb.storage.from(ARQ_BUCKET).remove([linha.caminho]); throw r.error; }
+      if(r.error){ await arqApagarDoCofre([linha.caminho]); throw r.error; }
       novo = arqDaLinha(r.data);
       if(antigo) await arqApagarDoCofre([antigo.caminho]);
     }else novo = Object.assign(arqDaLinha(linha), { id:(antigo && antigo.id) || admNovoId(), blob:file });
-  }catch(err){
-    toast('Não consegui anexar: ' + (err && err.message || err) + '.', 'erro');
-    _arqOcupado = false; arqAbrirJanela(emissaoId); return;
-  }
-  _arqOcupado = false;
+  }catch(err){ return String(err && err.message || err); }
+  finally{ _arqOcupado = false; }
   ARQUIVOS = ARQUIVOS.filter(x => x.id !== novo.id).concat([novo]);
-  closeModal(); voltarParaTelaAtual();
   toast((antigo ? 'Arquivo trocado. ' : ARQ_TIPO[tipo].l + ' anexado. ') + 'Já aparece para a gerente da unidade.', 'ok');
+  return '';
+}
+async function arqEnviar(emissaoId, tipo, input){
+  const file = input.files && input.files[0], e = DB.emissoes.find(x => x.id === emissaoId);
+  if(!file || !e || _arqOcupado) return;
+  const nao = arqRecusa(file);
+  if(nao){ toast(nao, 'erro'); input.value = ''; return; }
+  input.disabled = true;
+  const rot = $('#arqRot'); if(rot) rot.textContent = 'Enviando ' + file.name + '...';
+  const falha = await arqGravar(e, tipo, file);
+  if(falha){ toast('Não consegui anexar: ' + falha + '.', 'erro'); arqAbrirJanela(emissaoId); return; }
+  closeModal(); voltarParaTelaAtual();
+}
+/* o mesmo anexo dentro da janela da emissão: segue a situação escolhida ali e
+   só é enviado no Salvar (Jessica, 23/12/2026) */
+function arqLigarNoForm(form, emissaoId){
+  if(!arqPodeAnexar()) return;
+  form.insertAdjacentHTML('beforeend', '<div id="arqForm" class="sm:col-span-2"></div>');
+  const box = form.querySelector('#arqForm'), sel = form.elements['status'];
+  const pintar = () => {
+    const tipo = arqTipoDaSituacao(sel.value);
+    if(!tipo){ box.innerHTML = ''; return; }
+    const a = emissaoId && arqDoExame(emissaoId, tipo), que = tipo === 'aso' ? 'ASO' : 'agendamento';
+    box.innerHTML = `
+      <p class="block text-xs font-medium text-slate-600 mb-1">${tipo === 'aso' ? 'ASO' : 'Guia do agendamento'} para a gerente (opcional)</p>
+      ${a ? `<p class="text-xs text-emerald-700 mb-2"><i class="fa-solid fa-circle-check mr-1"></i>Já anexado:
+        <button type="button" onclick="arqVer('${a.id}')" class="underline break-all">${esc(a.nome)}</button></p>` : ''}
+      <label class="flex items-center gap-3 px-4 py-3 rounded-lg border-2 border-dashed border-slate-300 cursor-pointer hover:border-accent hover:bg-slate-50">
+        <i class="fa-solid fa-paperclip text-slate-400"></i>
+        <span id="arqFormRot" class="text-sm text-slate-600 break-all"></span>
+        <input id="arqFormArq" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="hidden">
+      </label>
+      <p class="text-[11px] mt-1 ${tipo === 'aso' ? 'text-amber-800' : 'text-slate-400'}">${tipo === 'aso'
+        ? '<b>Anexe só o ASO.</b> Resultado de exame é sigiloso e não pode ir para a gerente.' : 'PDF ou foto JPG/PNG, até 10 MB. É enviado quando você clicar em Salvar.'}</p>`;
+    const inp = box.querySelector('#arqFormArq'), rot = box.querySelector('#arqFormRot');
+    const padrao = a ? 'Trocar por outro arquivo' : 'Anexar ' + que;
+    rot.textContent = padrao;
+    inp.addEventListener('change', () => {
+      const f = inp.files[0], nao = f && arqRecusa(f);
+      if(nao){ toast(nao, 'erro'); inp.value = ''; }
+      rot.textContent = inp.files[0] ? inp.files[0].name + ' — será enviado ao salvar' : padrao;
+    });
+  };
+  sel.addEventListener('change', pintar);
+  pintar();
+}
+/* chamar ANTES de fechar a janela */
+function arqDoForm(){ const i = $('#arqFormArq'); return (i && i.files && i.files[0]) || null; }
+async function arqEnviarDoForm(e, file){
+  const tipo = arqTipoDaSituacao(e.status);
+  if(!file || !tipo) return;
+  toast('Enviando o arquivo...', 'info');
+  const falha = await arqGravar(e, tipo, file);
+  if(falha){ toast('A emissão foi salva, mas o arquivo não foi anexado: ' + falha + '.', 'erro'); return; }
+  if($('#modal').classList.contains('hidden')) voltarParaTelaAtual();
 }
 async function arqApagarDoCofre(caminhos){
   try{ const r = await sb.storage.from(ARQ_BUCKET).remove(caminhos); if(!r.error) return true; console.warn('arqApagarDoCofre', r.error.message); }
@@ -17150,14 +17209,15 @@ function arqVisivelGer(a){
   });
 }
 function arqDaGerente(tipo){ return ARQUIVOS.filter(a => (!tipo || a.tipo === tipo) && arqVisivelGer(a)); }
-/* os botões da linha: serve em Pedidos, Acompanhamento e ASOs */
+/* o documento da linha (Pedidos, Acompanhamento e ASOs): uma peça só, discreta,
+   em coluna própria; a bolinha verde marca o que ainda não foi aberto */
 function arqBotoesGer(emissaoId){
-  return arqDaGerente().filter(a => a.emissaoId === emissaoId).map(a => { const n = a.tipo === 'aso' ? 'ASO' : 'agendamento'; return `<span class="inline-flex items-center whitespace-nowrap">
-    ${a.abertoEm ? '' : '<span class="mr-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">novo</span>'}
-    <button onclick="arqVer('${a.id}')" class="px-2.5 py-1.5 rounded-l-lg text-xs bg-accent text-white hover:bg-blue-700">
-      <i class="fa-solid ${ARQ_TIPO[a.tipo].icone} mr-1"></i>Ver ${n}</button>
-    <button onclick="arqVer('${a.id}',true)" title="Baixar ${n}" aria-label="Baixar ${n}"
-      class="px-2.5 py-1.5 rounded-r-lg text-xs border border-slate-300 border-l-0 text-slate-600 bg-white hover:bg-slate-50"><i class="fa-solid fa-download"></i></button></span>`; }).join(' ');
+  return arqDaGerente().filter(a => a.emissaoId === emissaoId).map(a => { const n = a.tipo === 'aso' ? 'ASO' : 'guia'; return `<span
+    class="inline-flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden whitespace-nowrap text-xs text-slate-700 divide-x divide-slate-200">
+    <button onclick="arqVer('${a.id}')" title="${a.abertoEm ? 'Abrir' : 'Novo: ainda não aberto'}" class="inline-flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-50">
+      ${a.abertoEm ? '' : '<span class="w-2 h-2 rounded-full bg-emerald-500" role="img" aria-label="novo"></span>'}
+      <i class="fa-solid ${ARQ_TIPO[a.tipo].icone} text-accent"></i>Ver ${n}</button>
+    <button onclick="arqVer('${a.id}',true)" title="Baixar ${n}" aria-label="Baixar ${n}" class="px-2.5 text-slate-500 hover:bg-slate-50 hover:text-accent"><i class="fa-solid fa-download"></i></button></span>`; }).join(' ');
 }
 function gerPagAso(p){ UIGer.pageAso = p; gerAsos(); }
 function gerAsos(){
