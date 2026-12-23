@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-b1070b3 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-a9787c1 é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-b1070b3
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-a9787c1
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -1859,11 +1859,11 @@ const LOG_ACOES = {
   incluiu:'Incluiu', alterou:'Alterou', excluiu:'Excluiu',
   abriu_ficha_admissao:'Abriu ficha de admissão', imprimiu_ficha_admissao:'Gerou ficha de admissão',
   emitiu_contrato:'Emitiu contrato', abriu_contrato:'Abriu contrato', abriu_anexo_contrato:'Baixou anexo do contrato',
-  emitiu_documento:'Emitiu documento da admissão', abriu_documento:'Abriu documento da admissão', expurgou:'Apagou dados pelo prazo de guarda'
+  emitiu_documento:'Emitiu documento da admissão', abriu_documento:'Abriu documento da admissão', abriu_aso:'Abriu ASO', abriu_agendamento:'Abriu agendamento', expurgou:'Apagou dados pelo prazo de guarda'
 };
 const LOG_TABELAS = { atlas_unidade:'Dados da unidade', atlas_comum:'Dados gerais', atlas_acesso:'Acessos', atlas_solicitacao:'Pedido de gerente',
   atlas_admissao:'Admissão', atlas_contrato:'Contrato', atlas_contrato_anexo:'Anexo do contrato', atlas_ferias:'Férias',
-  atlas_documento:'Documento da admissão' };
+  atlas_documento:'Documento da admissão', atlas_arquivo:'Arquivo do exame' };
 const LOG_COLECOES = { colaboradores:'Colaboradores', emissoes:'Exames', asos:'ASOs', laudos:'Laudos', visitas:'Visitas',
   atestados:'Atestados', documentos:'Documentos', docsOficiais:'Docs oficiais', relatorios:'Relatórios',
   esocial2220:'eSocial S-2220', esocial2240:'eSocial S-2240', precos:'Tabela de preços', precosUnidade:'Preços por unidade',
@@ -2666,7 +2666,7 @@ function gravarAcessos(){
    numa tabela à parte. Tudo o mais é leitura.
    Nota que a tela não precisa filtrar nada: `aplicarEscopoAcesso()` já podou
    DB.colaboradores/emissoes/unidades para as unidades dela no arranque. */
-const UIGer = { aba:'pedidos', q:'', uni:'', qPed:'', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1 };
+const UIGer = { aba:'pedidos', q:'', uni:'', qPed:'', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1, qAso:'', pageAso:1 };
 function abaGer(id){ UIGer.aba = id; viewMinhaUnidade(); }
 
 function unidadesDaGerente(){
@@ -2684,7 +2684,7 @@ function unidadeGer(){
   return UIGer.uni;
 }
 function daUnidadeGer(unidadeId){ const u = unidadeGer(); return !u || unidadeId === u; }
-function verUnidadeGer(id){ UIGer.uni = id; UIGer.q = ''; Object.assign(UIGer, { qPed:'', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1 }); viewMinhaUnidade(); renderNav(); }
+function verUnidadeGer(id){ UIGer.uni = id; UIGer.q = ''; Object.assign(UIGer, { qPed:'', pagePed:1, qRec:'', pageRec:1, qCon:'', pageCon:1, qDoc:'', pageDoc:1, qAso:'', pageAso:1 }); viewMinhaUnidade(); renderNav(); }
 /* ── Até quando um desligado continua visível para a gerente ──
    Regra da Jessica (17/09/2026): até o exame DEMISSIONAL estar encerrado —
    Realizado ou Não compareceu.
@@ -2764,6 +2764,8 @@ function viewMinhaUnidade(){
     { id:'pedidos',      label:'Pedidos',        icon:'fa-paper-plane',
       n: pedidosDaGerente().filter(s => s.status === 'aberto').length, tom:'alerta' },
     { id:'acompanhar',   label:'Acompanhamento', icon:'fa-list-check', n: emissoesDaGerente().length },
+    { id:'asos',         label:'ASOs',           icon:'fa-file-medical',
+      n: arqDaGerente('aso').filter(a => !a.abertoEm).length, tom:'alerta' },
     { id:'recusados',    label:'Recusados',      icon:'fa-ban',
       n: pedidosRecusados().length,
       tom: pedidosRecusados().some(recusaNova) ? 'alerta' : '' },
@@ -2788,7 +2790,7 @@ function viewMinhaUnidade(){
       ${barraAbas(abas, UIGer.aba, id => `abaGer('${id}')`)}
       <div id="abaGer"></div>
     </div>`;
-  ({ pedidos:gerPedidos, acompanhar:gerAcompanhar, recusados:gerRecusados,
+  ({ pedidos:gerPedidos, acompanhar:gerAcompanhar, asos:gerAsos, recusados:gerRecusados,
      contratos:gerContratos, documentos:gerDocumentos, estatisticas:gerEstatisticas })[UIGer.aba]();
 }
 
@@ -2838,6 +2840,7 @@ function gerPedidos(){
   const novasRecusas = pedidosRecusados().filter(recusaNova);
   const cancelavel = s => s.status === 'aberto' && meuPedido(s);
   const temCancelar = meus.some(cancelavel);      /* sem nada a cancelar, a coluna vazia some */
+  const temArq = meus.some(s => s.emissaoId && arqBotoesGer(s.emissaoId));
   const linhas = meus.map(s => {
     const em = emissaoDoPedido(s);
     const sit = situacaoDoPedido(s, em), dataEx = em && em.status !== 'CANCELADO' ? (em.dataClinico || em.dataLab) : '';
@@ -2849,6 +2852,7 @@ function gerPedidos(){
         ${!meuPedido(s) ? `<div class="text-[11px] text-slate-400">${esc(s.pedidoPor||'')}</div>` : ''}</td>
       <td class="px-4 py-3">${badge(sit.l, sit.c)}
         ${dataEx ? `<span class="text-xs text-slate-500 ml-1 whitespace-nowrap">${esc(fmtDate(dataEx))}</span>` : ''}</td>
+      ${!temArq ? '' : `<td class="px-4 py-3 no-print"><div class="flex flex-wrap gap-2">${em ? arqBotoesGer(em.id) : ''}</div></td>`}
       ${!temCancelar ? '' : `<td class="px-4 py-3 text-right whitespace-nowrap no-print">
         ${cancelavel(s)
           ? `<button onclick="cancelarPedido('${s.id}')" class="px-2.5 py-1.5 rounded-lg text-xs bg-white border border-slate-300 text-slate-600 hover:bg-slate-50">
@@ -2884,6 +2888,7 @@ function gerPedidos(){
           <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
             <tr><th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Exame</th>
                 <th class="px-4 py-3">Pedido em</th><th class="px-4 py-3">Situação</th>
+                ${temArq ? '<th class="px-4 py-3 no-print">Documento</th>' : ''}
                 ${temCancelar ? '<th class="px-4 py-3 no-print"></th>' : ''}</tr></thead>
           <tbody class="divide-y divide-slate-100">
             ${meus.length ? linhas : vazio(semLinha)}
@@ -2981,7 +2986,7 @@ function gerAcompanhar(){
     <td class="px-4 py-3 text-xs text-slate-600">${esc(tipoLabel(e.tipoExame))}</td>
     <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${
       e.dataClinico ? esc(fmtDate(e.dataClinico)) : '<span class="text-slate-300">a marcar</span>'}</td>
-    <td class="px-4 py-3">${badge(FLUXO_LABEL[e.status] || e.status, corFluxo(e.status))}</td></tr>`;
+    <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-2">${badge(FLUXO_LABEL[e.status] || e.status, corFluxo(e.status))}${arqBotoesGer(e.id)}</div></td></tr>`;
 
   const linhaVenc = x => `<tr class="hover:bg-slate-50">
     <td class="px-4 py-3 font-medium text-slate-700">${esc(x.c.nome)}</td>
@@ -9680,7 +9685,7 @@ function viewExames(){
                   <select onchange="setSituacao('${e.id}',this.value)" ${ro}
                     class="px-2 py-1 text-xs rounded border-0 font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-60 ${corFluxo(e.status)}">
                     ${FLUXO.map(f => `<option value="${f}" ${e.status===f?'selected':''}>${FLUXO_LABEL[f]}</option>`).join('')}
-                  </select></td>
+                  </select>${arqBotao(e)}</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap no-print">
                   ${contColab[norm(e.colaborador)] > 1 ? `<button onclick="historicoColaborador('${esc(e.colaborador).replace(/'/g,"\\'")}')" class="text-indigo-500 hover:text-indigo-700 px-1.5" title="Ver histórico do colaborador"><i class="fa-solid fa-eye"></i></button>` : ''}
                   ${trav
@@ -10351,6 +10356,7 @@ function editarEmissao(id){
       if(!tipoAceitaCarteirinha(e.tipoExame)) e.carteirinha = false;   /* demissional nunca tem */
       const efeitos = aplicarEfeitosNoCadastro(e);
       const r = aplicarSyncAso(e);
+      arqAcompanharExame(e);
       save(); closeModal(); voltarParaTelaAtual();
       toast('Emissão atualizada.' + (r ? ' ' + r : '') + (efeitos ? ' ' + efeitos + '.' : ''));
     }
@@ -10359,7 +10365,9 @@ function editarEmissao(id){
 function excluirEmissao(id){
   const alvo = DB.emissoes.find(x => x.id === id);
   if(alvo && barradoPorFechamento(alvo.fechamento, 'Exclusão')) return;
-  if(!confirm('Excluir esta emissão?')) return;
+  const arqs = ARQUIVOS.filter(a => a.emissaoId === id);
+  if(!confirm('Excluir esta emissão?' + (arqs.length ? ' O arquivo anexado a ela também será apagado.' : ''))) return;
+  arqApagar(arqs);
   DB.emissoes = DB.emissoes.filter(x => x.id !== id);
   save(); voltarParaTelaAtual(); toast('Emissão excluída.');
 }
@@ -16927,6 +16935,251 @@ function gerAbrirContrato(id){
   registrarAtividade('abriu_contrato', { contrato_id:id });
 }
 
+/* ═════════ arquivos do exame: agendamento e ASO ═════════
+   A Atlas anexa no exame; a gerente vê e baixa (Jessica, 23/12/2026, sql/20).
+   Só um tipo por situação: Agendado pede o agendamento, Realizado pede o ASO.
+   Até quando a gerente vê: agendamento até o exame ser realizado; ASO até
+   chegar o arquivo do próximo; ASO demissional por 6 meses. Quem garante é o
+   banco — aqui a mesma conta só mantém a tela certa sem recarregar. */
+const ARQ_BUCKET = 'atlas-arquivos', ARQ_MAX = 10 * 1048576, ARQ_MESES_DEM = 6;
+const ARQ_TIPO = { agendamento:{ l:'Agendamento', icone:'fa-calendar-check' }, aso:{ l:'ASO', icone:'fa-file-medical' } };
+const ARQ_MIME = { pdf:'application/pdf', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png' };
+let ARQUIVOS = [], _arqOcupado = false;
+function arqDaLinha(r){
+  return { id:r.id, emissaoId:r.emissao_id, unidadeId:r.unidade_id, colaboradorId:r.colaborador_id || '', pessoa:r.pessoa || '',
+           tipo:r.tipo, nome:r.nome || '', mime:r.mime || '', tamanho:r.tamanho || 0, caminho:r.caminho,
+           enviadoEm:r.enviado_em || '', enviadoPor:r.enviado_por || '', abertoEm:r.aberto_em || '', abertoPor:r.aberto_por || '' };
+}
+async function arqCarregar(){
+  if(!nuvemLigada() || ACESSO.admissao) return;
+  try{
+    const tudo = [];
+    for(let de = 0; ; de += 1000){                    /* o banco entrega no máximo 1000 por vez */
+      const { data, error } = await sb.from('atlas_arquivo').select('*').order('id').range(de, de + 999);
+      if(error){ console.warn('arqCarregar', error.message); return; }
+      tudo.push(...data);
+      if(data.length < 1000) break;
+    }
+    ARQUIVOS = tudo.map(arqDaLinha);
+  }catch(e){ console.warn('arqCarregar', e); }
+}
+function arqPodeAnexar(){ return !ACESSO.gerente && !ACESSO.admissao && (ACESSO.irrestrito || ACESSO.podeIncluir || ACESSO.podeEditar); }
+function arqDoExame(emissaoId, tipo){ return ARQUIVOS.find(a => a.emissaoId === emissaoId && a.tipo === tipo) || null; }
+function arqTipoDaSituacao(st){ return st === 'AGENDADO' ? 'agendamento' : st === 'REALIZADO' ? 'aso' : ''; }
+function arqTam(n){ return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+/* ── lado da Atlas ── */
+function arqBotao(e){
+  if(!arqPodeAnexar()) return '';
+  const tipo = arqTipoDaSituacao(e.status);
+  if(!tipo) return '';
+  const a = arqDoExame(e.id, tipo), rot = ARQ_TIPO[tipo].l;
+  return `<button onclick="arqAbrirJanela('${e.id}')" title="${a ? esc(a.nome) + (a.abertoEm ? ' · a gerente já abriu' : ' · a gerente ainda não abriu') : 'A gerente da unidade poderá ver e baixar'}"
+    class="block mt-1.5 text-[11px] whitespace-nowrap no-print ${a ? 'text-emerald-700 hover:text-emerald-900' : 'text-accent hover:underline'}">
+    <i class="fa-solid ${a ? 'fa-circle-check' : 'fa-paperclip'} mr-1"></i>${a ? rot + ' anexado' : 'Anexar ' + (tipo === 'aso' ? 'ASO' : 'agendamento')}</button>`;
+}
+function arqAbrirJanela(emissaoId){
+  const e = DB.emissoes.find(x => x.id === emissaoId);
+  if(!e || !arqPodeAnexar()) return;
+  const tipo = arqTipoDaSituacao(e.status);
+  if(!tipo){ closeModal(); return; }
+  const a = arqDoExame(e.id, tipo), rot = ARQ_TIPO[tipo].l;
+  const prazo = tipo === 'agendamento' ? 'A gerente vê este arquivo até o exame ser marcado como <b>Realizado</b>.'
+    : e.tipoExame === 'DEMISSIONAL' ? 'Por ser demissional, a gerente vê este ASO por <b>' + ARQ_MESES_DEM + ' meses</b>, contados da data do ASO.'
+    : 'A gerente vê este ASO <b>até a renovação</b>: quando você anexar o próximo ASO desta pessoa, ele sai da tela dela.';
+  openInfo((a ? rot + ' anexado' : 'Anexar ' + (tipo === 'aso' ? 'ASO' : 'agendamento')) + ' — ' + e.colaborador, `
+    <div class="space-y-3">
+      <p class="text-xs text-slate-500">${esc(tipoLabel(e.tipoExame))} · ${esc(uniNome(e.unidadeId))}${e.dataClinico ? ' · exame em ' + fmtDate(e.dataClinico) : ''}</p>
+      ${a ? `<div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <p class="font-medium break-all"><i class="fa-solid ${ARQ_TIPO[tipo].icone} mr-1"></i>${esc(a.nome)} <span class="text-xs font-normal">(${arqTam(a.tamanho)})</span></p>
+        <p class="text-xs mt-1">Anexado em ${fmtDate(String(a.enviadoEm).slice(0,10))} por ${esc(a.enviadoPor || '—')} ·
+          ${a.abertoEm ? 'aberto por ' + esc(a.abertoPor) + ' em ' + fmtDate(String(a.abertoEm).slice(0,10)) : 'a gerente ainda não abriu'}</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button onclick="arqVer('${a.id}')" class="px-3 py-1.5 rounded-lg text-xs bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-eye mr-1"></i>Ver</button>
+          <button onclick="arqRemover('${a.id}')" class="px-3 py-1.5 rounded-lg text-xs bg-white border border-red-200 text-red-600 hover:bg-red-50"><i class="fa-solid fa-trash mr-1"></i>Remover</button>
+        </div></div>` : ''}
+      <label class="flex items-center gap-3 px-4 py-4 rounded-lg border-2 border-dashed border-slate-300 cursor-pointer hover:border-accent hover:bg-slate-50">
+        <i class="fa-solid fa-file-arrow-up text-slate-400 text-lg"></i>
+        <span id="arqRot" class="text-sm text-slate-600">${a ? 'Trocar por outro arquivo' : 'Escolher arquivo'} <span class="text-xs text-slate-400">(PDF ou foto JPG/PNG, até 10 MB)</span></span>
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="hidden" onchange="arqEnviar('${e.id}','${tipo}',this)">
+      </label>
+      <p class="text-xs text-slate-600"><i class="fa-solid fa-clock mr-1 text-slate-400"></i>${prazo}</p>
+      ${tipo === 'aso' ? `<div class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <i class="fa-solid fa-user-shield mr-1"></i><b>Anexe só o ASO.</b> Resultado de exame (sangue, audiometria e outros) é sigiloso e não pode ir para a gerente.</div>` : ''}
+    </div>`, 'max-w-lg');
+}
+async function arqEnviar(emissaoId, tipo, input){
+  const file = input.files && input.files[0], e = DB.emissoes.find(x => x.id === emissaoId);
+  if(!file || !e || _arqOcupado) return;
+  const ext = (file.name.split('.').pop() || '').toLowerCase(), mime = ARQ_MIME[ext];
+  const recusa = m => { toast(m, 'erro'); input.value = ''; };
+  if(!mime || (file.type && file.type !== mime)) return recusa('Use um PDF ou uma foto JPG ou PNG.');
+  if(!file.size) return recusa('Este arquivo está vazio.');
+  if(file.size > ARQ_MAX) return recusa('O arquivo tem ' + arqTam(file.size) + ' — o limite é 10 MB.');
+  const antigo = arqDoExame(e.id, tipo), c = colabDaEmissao(e);
+  const linha = { emissao_id:e.id, unidade_id:e.unidadeId, colaborador_id:(c && c.id) || '', pessoa:norm(e.colaborador), tipo,
+                  nome:file.name.slice(0, 200), mime, tamanho:file.size, caminho:e.unidadeId + '/' + admNovoId() + '.' + ext,
+                  enviado_por:String(SESSAO.email || '').toLowerCase(), enviado_em:new Date().toISOString(), aberto_em:null, aberto_por:null };
+  _arqOcupado = true; input.disabled = true;
+  const rot = $('#arqRot'); if(rot) rot.textContent = 'Enviando ' + file.name + '...';
+  let novo;
+  try{
+    if(nuvemLigada()){
+      const up = await sb.storage.from(ARQ_BUCKET).upload(linha.caminho, file, { contentType:mime });
+      if(up.error) throw up.error;
+      const r = antigo ? await sb.from('atlas_arquivo').update(linha).eq('id', antigo.id).select().single()
+                       : await sb.from('atlas_arquivo').insert(linha).select().single();
+      if(r.error){ await sb.storage.from(ARQ_BUCKET).remove([linha.caminho]); throw r.error; }
+      novo = arqDaLinha(r.data);
+      if(antigo) await arqApagarDoCofre([antigo.caminho]);
+    }else novo = Object.assign(arqDaLinha(linha), { id:(antigo && antigo.id) || admNovoId(), blob:file });
+  }catch(err){
+    toast('Não consegui anexar: ' + (err && err.message || err) + '.', 'erro');
+    _arqOcupado = false; arqAbrirJanela(emissaoId); return;
+  }
+  _arqOcupado = false;
+  ARQUIVOS = ARQUIVOS.filter(x => x.id !== novo.id).concat([novo]);
+  closeModal(); voltarParaTelaAtual();
+  toast((antigo ? 'Arquivo trocado. ' : ARQ_TIPO[tipo].l + ' anexado. ') + 'Já aparece para a gerente da unidade.', 'ok');
+}
+/* falhar aqui só deixa um arquivo sem dono no cofre: ninguém da unidade o vê */
+async function arqApagarDoCofre(caminhos){
+  try{ const r = await sb.storage.from(ARQ_BUCKET).remove(caminhos); if(r.error) console.warn('arqApagarDoCofre', r.error.message); }
+  catch(e){ console.warn('arqApagarDoCofre', e); }
+}
+async function arqRemover(id){
+  const a = ARQUIVOS.find(x => x.id === id);
+  if(!a || _arqOcupado || !confirm('Remover este arquivo? A gerente deixa de ver e não dá para recuperar.')) return;
+  _arqOcupado = true;
+  const ok = await arqApagar([a]);
+  _arqOcupado = false;
+  if(!ok) return;
+  closeModal(); voltarParaTelaAtual(); toast('Arquivo removido.');
+}
+async function arqApagar(lista){
+  if(!lista.length) return true;
+  const ids = lista.map(a => a.id);
+  if(nuvemLigada()){
+    try{
+      const { error } = await sb.from('atlas_arquivo').delete().in('id', ids);
+      if(error) throw error;
+    }catch(e){ toast('Não consegui remover o arquivo: ' + (e && e.message || e) + '.', 'erro'); return false; }
+    await arqApagarDoCofre(lista.map(a => a.caminho));
+  }
+  ARQUIVOS = ARQUIVOS.filter(a => ids.indexOf(a.id) < 0);
+  return true;
+}
+/* o exame mudou de unidade ou de pessoa: o arquivo acompanha */
+async function arqAcompanharExame(e){
+  const c = colabDaEmissao(e), novo = { unidade_id:e.unidadeId, colaborador_id:(c && c.id) || '', pessoa:norm(e.colaborador) };
+  const meus = ARQUIVOS.filter(a => a.emissaoId === e.id &&
+    (a.unidadeId !== novo.unidade_id || a.colaboradorId !== novo.colaborador_id || a.pessoa !== novo.pessoa));
+  if(!meus.length || !arqPodeAnexar()) return;
+  if(nuvemLigada()){
+    try{
+      const { error } = await sb.from('atlas_arquivo').update(novo).eq('emissao_id', e.id);
+      if(error) throw error;
+    }catch(err){ toast('O exame foi salvo, mas o arquivo anexado não acompanhou a mudança. Anexe de novo.', 'erro'); return; }
+  }
+  meus.forEach(a => Object.assign(a, { unidadeId:novo.unidade_id, colaboradorId:novo.colaborador_id, pessoa:novo.pessoa }));
+}
+
+/* ── abrir e baixar (os dois lados) ── */
+async function arqConteudo(a){
+  if(a.blob) return a.blob;
+  const { data, error } = await sb.storage.from(ARQ_BUCKET).download(a.caminho);
+  if(error || !data) throw error || new Error('arquivo não encontrado');
+  return new Blob([data], { type:a.mime });
+}
+async function arqVer(id, baixar){
+  const a = ARQUIVOS.find(x => x.id === id);
+  if(!a || (ACESSO.gerente && !arqVisivelGer(a))){ toast('Este arquivo não está mais disponível.', 'alerta'); return; }
+  /* a aba abre já no clique: depois da espera o navegador a bloquearia */
+  const aba = baixar ? null : window.open('', '_blank');
+  let url;
+  try{ url = URL.createObjectURL(await arqConteudo(a)); }
+  catch(e){ if(aba) aba.close(); toast('Não consegui abrir o arquivo. Tente de novo.', 'erro'); console.warn('arqVer', e); return; }
+  if(aba) aba.location.href = url;
+  else{
+    const e = DB.emissoes.find(x => x.id === a.emissaoId), el = document.createElement('a');
+    el.href = url; el.download = ARQ_TIPO[a.tipo].l + ' - ' + ((e && e.colaborador) || a.pessoa) + '.' + a.caminho.split('.').pop();
+    document.body.appendChild(el); el.click(); el.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 600000);
+  registrarAtividade(a.tipo === 'aso' ? 'abriu_aso' : 'abriu_agendamento', { emissao_id:a.emissaoId, baixou:!!baixar });
+  if(ACESSO.gerente && !a.abertoEm){
+    a.abertoEm = new Date().toISOString(); a.abertoPor = SESSAO.email || '';
+    if(nuvemLigada()) sb.rpc('atlas_arquivo_abriu', { p_id:a.id }).then(r => { if(r.error) console.warn('arqVer', r.error.message); }, () => {});
+    if(rota === 'minhaunidade') viewMinhaUnidade();
+  }
+}
+
+/* ── lado da gerente ── */
+function arqDia(a, e){ return e.dataAso || e.dataClinico || String(a.enviadoEm).slice(0,10); }
+function arqMaisMeses(dia, n){
+  const [y, m, d] = dia.split('-').map(Number), fim = new Date(y, m - 1 + n + 1, 0);
+  return fim.getFullYear() + '-' + String(fim.getMonth() + 1).padStart(2, '0') + '-' + String(Math.min(d, fim.getDate())).padStart(2, '0');
+}
+function arqVisivelGer(a){
+  const e = DB.emissoes.find(x => x.id === a.emissaoId);
+  if(!e || !daUnidadeGer(a.unidadeId)) return false;
+  if(a.tipo === 'agendamento') return e.status === 'AGENDADO';
+  if(e.status !== 'REALIZADO') return false;
+  if(e.tipoExame === 'DEMISSIONAL' && arqMaisMeses(arqDia(a, e), ARQ_MESES_DEM) < isoToday()) return false;
+  const chave = (x, ex) => arqDia(x, ex) + '|' + x.enviadoEm;
+  return !ARQUIVOS.some(b => {
+    if(b.id === a.id || b.tipo !== 'aso' || b.unidadeId !== a.unidadeId) return false;
+    if(a.colaboradorId && b.colaboradorId ? a.colaboradorId !== b.colaboradorId : a.pessoa !== b.pessoa) return false;
+    const eb = DB.emissoes.find(x => x.id === b.emissaoId);
+    return !!eb && eb.status === 'REALIZADO' && chave(b, eb) > chave(a, e);
+  });
+}
+function arqDaGerente(tipo){ return ARQUIVOS.filter(a => (!tipo || a.tipo === tipo) && arqVisivelGer(a)); }
+/* os botões da linha: serve em Pedidos, Acompanhamento e ASOs */
+function arqBotoesGer(emissaoId){
+  return arqDaGerente().filter(a => a.emissaoId === emissaoId).map(a => { const n = a.tipo === 'aso' ? 'ASO' : 'agendamento'; return `<span class="inline-flex items-center whitespace-nowrap">
+    ${a.abertoEm ? '' : '<span class="mr-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">novo</span>'}
+    <button onclick="arqVer('${a.id}')" class="px-2.5 py-1.5 rounded-l-lg text-xs bg-accent text-white hover:bg-blue-700">
+      <i class="fa-solid ${ARQ_TIPO[a.tipo].icone} mr-1"></i>Ver ${n}</button>
+    <button onclick="arqVer('${a.id}',true)" title="Baixar ${n}" aria-label="Baixar ${n}"
+      class="px-2.5 py-1.5 rounded-r-lg text-xs border border-slate-300 border-l-0 text-slate-600 bg-white hover:bg-slate-50"><i class="fa-solid fa-download"></i></button></span>`; }).join(' ');
+}
+function gerPagAso(p){ UIGer.pageAso = p; gerAsos(); }
+function gerAsos(){
+  const q = norm(UIGer.qAso), todos = arqDaGerente('aso').map(a => ({ a, e:DB.emissoes.find(x => x.id === a.emissaoId) }));
+  const lista = todos.filter(x => !q || norm(x.e.colaborador + ' ' + tipoLabel(x.e.tipoExame)).includes(q))
+    .sort((x,y) => (!x.a.abertoEm === !y.a.abertoEm ? 0 : x.a.abertoEm ? 1 : -1) || arqDia(y.a, y.e).localeCompare(arqDia(x.a, x.e)));
+  const pg = paginar(lista, UIGer.pageAso);
+  $('#abaGer').innerHTML = `
+    <div class="space-y-4">
+      <div class="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-xs text-blue-900 flex items-start gap-3">
+        <i class="fa-solid fa-circle-info mt-0.5"></i>
+        <div>Aqui ficam os ASOs prontos da unidade, para ver e baixar. Cada um fica disponível <b>até a renovação</b>;
+          o de quem foi desligado, por <b>${ARQ_MESES_DEM} meses</b>. Baixe e guarde o que precisar arquivar.</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        ${gerCabec('fa-file-medical', 'ASOs da unidade', lista.length,
+          inputBusca('bAso', 'Buscar por nome...', "UIGer.qAso=this.value;UIGer.pageAso=1;gerAsos();focarBusca('bAso')", UIGer.qAso, 'w-full sm:w-56 sm:ml-auto no-print'),
+          [[lista.filter(x => !x.a.abertoEm).length, 'novo(s)']])}
+        <div class="overflow-x-auto"><table class="w-full text-sm data">
+          <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+            <tr><th class="px-4 py-3">Colaborador</th><th class="px-4 py-3">Exame</th><th class="px-4 py-3">Data do ASO</th>
+                <th class="px-4 py-3">Disponível</th><th class="px-4 py-3 text-right">Documento</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            ${lista.length ? pg.itens.map(({ a, e }) => `<tr class="hover:bg-slate-50">
+              <td class="px-4 py-3 font-medium text-slate-700">${esc(e.colaborador)}</td>
+              <td class="px-4 py-3 text-xs text-slate-600">${esc(tipoLabel(e.tipoExame))}</td>
+              <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${fmtDate(arqDia(a, e))}</td>
+              <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${e.tipoExame === 'DEMISSIONAL'
+                ? 'até ' + fmtDate(arqMaisMeses(arqDia(a, e), ARQ_MESES_DEM)) : 'até a renovação'}</td>
+              <td class="px-4 py-3 text-right">${arqBotoesGer(e.id)}</td></tr>`).join('')
+              : vazio(todos.length ? 'Nenhum ASO encontrado para esta busca.' : 'Nenhum ASO disponível ainda. Eles aparecem aqui quando a Atlas anexar.')}
+          </tbody></table></div>
+        ${paginador(lista.length, pg.p, 'gerPagAso')}
+      </div>
+    </div>`;
+}
+
 /* ═════════ documentos da admissão (menu Documentos) ═════════
    Modelos de Word da equipe de admissão (Jessica, 30/10/2026). Saem
    preenchidos com o cadastro e a ficha, com ou sem o timbrado da empresa, e
@@ -18545,6 +18798,7 @@ $('#hojeLabel').textContent = HOJE.toLocaleDateString('pt-BR', { weekday:'long',
 
   /* admissões: tabelas à parte, lidas depois do acesso pelo mesmo motivo */
   try{ await admIniciar(); }catch(e){ console.warn('admIniciar', e); }
+  if(CLOUD_ON) await comLimite(arqCarregar(), 8000);
 
   /* reparo feito no arranque vai para a nuvem agora, não no próximo clique */
   if(REPARO_PENDENTE_GRAVAR && ACESSO.irrestrito && (!CLOUD_ON || NUVEM_PARTIDA)){
