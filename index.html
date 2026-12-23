@@ -125,9 +125,9 @@ tailwind.config = {
   <div id="banner" class="no-print"></div>
   <main id="view" class="flex-1 p-4 sm:p-6"></main>
 
-  <!-- 2026.12.23-a9787c1 é preenchido no build: data + commit do código publicado -->
+  <!-- 2026.12.23-038329f é preenchido no build: data + commit do código publicado -->
   <footer class="px-6 py-4 text-[11px] text-slate-500 border-t border-slate-200 bg-white no-print">
-    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-a9787c1
+    <span class="font-display text-primary">ATLAS</span> · versão 2026.12.23-038329f
     <span id="rodapePlanilha" class="hidden"> ·
       <button onclick="sincronizarPlanilha()" class="underline hover:text-accent">sincronizar novidades da planilha</button>
       ·
@@ -1859,7 +1859,7 @@ const LOG_ACOES = {
   incluiu:'Incluiu', alterou:'Alterou', excluiu:'Excluiu',
   abriu_ficha_admissao:'Abriu ficha de admissão', imprimiu_ficha_admissao:'Gerou ficha de admissão',
   emitiu_contrato:'Emitiu contrato', abriu_contrato:'Abriu contrato', abriu_anexo_contrato:'Baixou anexo do contrato',
-  emitiu_documento:'Emitiu documento da admissão', abriu_documento:'Abriu documento da admissão', abriu_aso:'Abriu ASO', abriu_agendamento:'Abriu agendamento', expurgou:'Apagou dados pelo prazo de guarda'
+  emitiu_documento:'Emitiu documento da admissão', abriu_documento:'Abriu documento da admissão', abriu_aso:'Abriu ASO', abriu_agendamento:'Abriu agendamento', limpou_arquivos:'Limpeza automática de arquivos vencidos', expurgou:'Apagou dados pelo prazo de guarda'
 };
 const LOG_TABELAS = { atlas_unidade:'Dados da unidade', atlas_comum:'Dados gerais', atlas_acesso:'Acessos', atlas_solicitacao:'Pedido de gerente',
   atlas_admissao:'Admissão', atlas_contrato:'Contrato', atlas_contrato_anexo:'Anexo do contrato', atlas_ferias:'Férias',
@@ -17003,7 +17003,8 @@ function arqAbrirJanela(emissaoId){
         <span id="arqRot" class="text-sm text-slate-600">${a ? 'Trocar por outro arquivo' : 'Escolher arquivo'} <span class="text-xs text-slate-400">(PDF ou foto JPG/PNG, até 10 MB)</span></span>
         <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="hidden" onchange="arqEnviar('${e.id}','${tipo}',this)">
       </label>
-      <p class="text-xs text-slate-600"><i class="fa-solid fa-clock mr-1 text-slate-400"></i>${prazo}</p>
+      <p class="text-xs text-slate-600"><i class="fa-solid fa-clock mr-1 text-slate-400"></i>${prazo}
+        Depois ele é apagado do Atlas${tipo === 'aso' ? ', desde que o exame esteja marcado como enviado ao <b>Drive</b>' : ''}.</p>
       ${tipo === 'aso' ? `<div class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
         <i class="fa-solid fa-user-shield mr-1"></i><b>Anexe só o ASO.</b> Resultado de exame (sangue, audiometria e outros) é sigiloso e não pode ir para a gerente.</div>` : ''}
     </div>`, 'max-w-lg');
@@ -17042,10 +17043,23 @@ async function arqEnviar(emissaoId, tipo, input){
   closeModal(); voltarParaTelaAtual();
   toast((antigo ? 'Arquivo trocado. ' : ARQ_TIPO[tipo].l + ' anexado. ') + 'Já aparece para a gerente da unidade.', 'ok');
 }
-/* falhar aqui só deixa um arquivo sem dono no cofre: ninguém da unidade o vê */
 async function arqApagarDoCofre(caminhos){
-  try{ const r = await sb.storage.from(ARQ_BUCKET).remove(caminhos); if(r.error) console.warn('arqApagarDoCofre', r.error.message); }
+  try{ const r = await sb.storage.from(ARQ_BUCKET).remove(caminhos); if(!r.error) return true; console.warn('arqApagarDoCofre', r.error.message); }
   catch(e){ console.warn('arqApagarDoCofre', e); }
+  return false;
+}
+/* os arquivos também ficam no Drive: o que passou do prazo sai do Supabase
+   quando alguém da Atlas entra (Jessica, 23/12/2026). O banco diz quais são
+   (sql/21) — ASO só sai se o exame estiver marcado como enviado ao Drive. */
+async function arqLimpar(){
+  if(!nuvemLigada() || !arqPodeAnexar()) return;
+  try{
+    const { data, error } = await sb.rpc('atlas_arquivos_vencidos');
+    if(error){ console.warn('arqLimpar', error.message); return; }
+    const ids = (data || []).map(x => typeof x === 'string' ? x : x.atlas_arquivos_vencidos);
+    const lista = ARQUIVOS.filter(a => ids.indexOf(a.id) >= 0).slice(0, 100);
+    if(lista.length && await arqApagar(lista, true)) registrarAtividade('limpou_arquivos', { quantos:lista.length });
+  }catch(e){ console.warn('arqLimpar', e); }
 }
 async function arqRemover(id){
   const a = ARQUIVOS.find(x => x.id === id);
@@ -17056,15 +17070,16 @@ async function arqRemover(id){
   if(!ok) return;
   closeModal(); voltarParaTelaAtual(); toast('Arquivo removido.');
 }
-async function arqApagar(lista){
+async function arqApagar(lista, calado){
   if(!lista.length) return true;
   const ids = lista.map(a => a.id);
   if(nuvemLigada()){
     try{
+      /* primeiro o arquivo, depois o registro: se falhar no meio, dá para repetir */
+      if(!await arqApagarDoCofre(lista.map(a => a.caminho))) throw new Error('o Supabase não apagou o arquivo');
       const { error } = await sb.from('atlas_arquivo').delete().in('id', ids);
       if(error) throw error;
-    }catch(e){ toast('Não consegui remover o arquivo: ' + (e && e.message || e) + '.', 'erro'); return false; }
-    await arqApagarDoCofre(lista.map(a => a.caminho));
+    }catch(e){ console.warn('arqApagar', e); if(!calado) toast('Não consegui remover o arquivo: ' + (e && e.message || e) + '.', 'erro'); return false; }
   }
   ARQUIVOS = ARQUIVOS.filter(a => ids.indexOf(a.id) < 0);
   return true;
@@ -18798,7 +18813,7 @@ $('#hojeLabel').textContent = HOJE.toLocaleDateString('pt-BR', { weekday:'long',
 
   /* admissões: tabelas à parte, lidas depois do acesso pelo mesmo motivo */
   try{ await admIniciar(); }catch(e){ console.warn('admIniciar', e); }
-  if(CLOUD_ON) await comLimite(arqCarregar(), 8000);
+  if(CLOUD_ON){ await comLimite(arqCarregar(), 8000); arqLimpar(); }
 
   /* reparo feito no arranque vai para a nuvem agora, não no próximo clique */
   if(REPARO_PENDENTE_GRAVAR && ACESSO.irrestrito && (!CLOUD_ON || NUVEM_PARTIDA)){
